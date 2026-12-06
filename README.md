@@ -12,7 +12,7 @@ Um oráculo para dúvidas internas de um centro acadêmico. Ele responde só com
 
 | Função | Como funciona |
 |---|---|
-| **Perguntar** | Responde só com a wiki e cita a ata de cada fato. Citações que não existem aparecem riscadas. Quando a wiki não sabe, diz isso e indica quem procurar |
+| **Perguntar** | Uma busca híbrida (palavras + vetores) escolhe as páginas da wiki ligadas à pergunta, e o modelo responde só com elas, citando a ata de cada fato. Citações que não existem aparecem riscadas. Quando a wiki não sabe, diz isso e indica quem procurar |
 | **Revisar** | A página `/revisar` roda o lint, sem IA: citações, links, estrutura e dados pessoais |
 | **Alimentar** | Qualquer pessoa envia uma ata. A IA faz a triagem (injeção de prompt, nomes) e compila as mudanças, o código aplica guardrails e lint, e um PR vai para a gestão |
 | Histórico compartilhado | Todo o CA vê e continua os mesmos chats, sem login. Qualquer pessoa pode apagar um chat |
@@ -20,6 +20,7 @@ Um oráculo para dúvidas internas de um centro acadêmico. Ele responde só com
 | Cache exato | A mesma pergunta, com a mesma wiki e o mesmo modelo, reaproveita a resposta. Wiki nova invalida o cache sozinha |
 | Avaliação das respostas | Cada resposta tem "Útil" e "Informar erro". A avaliação fica no histórico, e o resumo semanal mostra quais respostas foram marcadas com erro |
 | **Painel** | A página `/painel` mostra, semana a semana: perguntas com e sem fonte, cache, avaliações, atas publicadas e as lacunas mais perguntadas |
+| **Zelador (prévia)** | `tools/zelador.py` lê a wiki e propõe tarefas: prazos que passaram sem desfecho, lacunas registradas, rascunhos parados, fontes sem página. Nunca altera a wiki. [Prévia e versão real](#zelador-prévia-e-versão-real) |
 | **Resumo semanal (Make)** | Toda segunda às 8h, um cenário no Make busca o relatório da semana na API, o Gemini analisa as lacunas e o Gmail envia à gestão o que cada ata mudou, o que travou, os avisos da semana e as pendências. [Como funciona](docs/automacao-make.md) |
 
 ## Arquitetura
@@ -29,7 +30,7 @@ Um oráculo para dúvidas internas de um centro acadêmico. Ele responde só com
 Membros do CA ─────────▶ │  Perguntar        Revisar         Enviar             │
                          └──────┬─────────────────────────────────┬─────────────┘
                                 │                                 │ fila com trava
-                    Gemini + cache (Supabase)                     ▼
+           busca híbrida (BM25 + e5) → Gemini + cache             ▼
                                                      Worker (GitHub Actions)
                                                      triagem → compilador (Gemini)
                                                      → guardrails → lint
@@ -41,7 +42,9 @@ Toda segunda: Make ──▶ /api/relatorio/semanal ──▶ Gemini (lacunas) �
 A qualquer hora: /painel ──▶ /api/painel (histórico agregado por semana)
 ```
 
-A wiki segue o padrão **LLM Wiki**: em vez de buscar trechos soltos a cada pergunta (RAG), um agente compila as fontes em páginas Markdown, com citação em cada linha, lacunas e contradições explícitas. Atas se substituem e se contradizem; um trecho solto não diz qual vale, uma página compilada diz.
+A wiki segue o padrão **LLM Wiki**: em vez de buscar trechos soltos das atas a cada pergunta, um agente compila as fontes em páginas Markdown, com citação em cada linha, lacunas e contradições explícitas. Atas se substituem e se contradizem; um trecho solto não diz qual vale, uma página compilada diz.
+
+Na hora de responder, o chat faz **RAG sobre a wiki compilada**: a busca acha as seções mais relacionadas à pergunta por palavras (BM25) e por significado (vetores do `multilingual-e5-small`, que roda no próprio servidor, sem cota), junta as duas listas (RRF) e manda ao modelo o índice e até 5 páginas inteiras. A unidade de busca é a seção da página, não um pedaço de tamanho fixo (ideia do paper STAIR, da IBM). Assim o custo de cada pergunta não cresce com a wiki. [Como funciona](docs/busca.md)
 
 O princípio do ingest: **a IA propõe, o código verifica, uma pessoa aprova.** Os guardrails ficam no código, não no prompt: hierarquia de autoridade das fontes, citação válida em toda linha, nenhum nome de pessoa em texto gerado, toda substituição acompanhada da linha nova, relato não cria página.
 
@@ -52,6 +55,7 @@ O comportamento é medido com testes, não por impressão.
 | Componente | Como é avaliado | Resultado |
 |---|---|---|
 | Oráculo | 12 perguntas, 3 rodadas, pontuadas por código (citações) e por um modelo juiz (critérios) | 35 de 36 (97%) |
+| Busca | 15 perguntas com a página certa como gabarito; acerto@1 e acerto@5, sem gastar cota | BM25: 67% no topo e 87% entre as 5. Na wiki real do CA, a híbrida chegou a 100% entre as 5 ([docs/busca.md](docs/busca.md)) |
 | Reescrita de perguntas | 8 casos com checagem textual, 3 rodadas | 8 de 8 nas 3 rodadas |
 | Ingest | 14 casos com o Gemini real: injeção, nomes, contradição, substituição, autoridade, página nova | 14 de 14 ([relatórios](evals/resultados/)) |
 | Código | Suíte `unittest` sem rede, no CI a cada PR | Mais de 250 testes |
@@ -115,6 +119,8 @@ curl -X POST https://caex-llm-wiki.vercel.app/api/perguntar \
 |---|---|
 | `app.py` | API, páginas, envio e manutenção diária |
 | `oraculo.py` | Oráculo, reescrita e chave do cache. API e evals usam o mesmo código |
+| `busca_hibrida.py`, `vetores.py` | Busca do chat (seções, BM25, vetores do e5, RRF) e o modelo de embedding |
+| `zelador.py`, `tools/zelador.py` | Prévia do zelador: regras sem modelo que propõem tarefas |
 | `ingerir.py` | Núcleo do ingest: triagem, compilador, guardrails e publicação |
 | `tools/ingerir.py` | Worker que roda no GitHub Actions para um envio |
 | `fila_ingest.py` | Fila com trava e disparo do worker |
@@ -145,12 +151,32 @@ Testes e avaliações:
 python3 -m unittest discover -s tests       # suíte determinística
 python3 tools/lint_wiki.py                  # revisão da wiki
 python3 tools/testar_banco.py               # conexão com o Supabase
+python3 tools/indexar.py                    # vetores da busca (1ª vez baixa ~135 MB do modelo)
+python3 tools/avaliar_busca.py              # busca: palavras x vetores x híbrida, sem cota
+python3 tools/zelador.py --hoje 2030-05-15  # um ciclo do zelador (a wiki fictícia fica em 2030)
 python3 tools/run_evals.py                  # oráculo (usa o Gemini)
 python3 tools/run_evals_reescrita.py        # reescrita (usa o Gemini)
 python3 tools/run_evals_ingest.py           # ingest (usa o Gemini)
 ```
 
 O eval do ingest respeita o plano gratuito do Gemini: espaça as chamadas e, se a cota diária acabar, permite continuar depois com `--retomar <relatório>`. `--apenas I07 I11` roda casos específicos e `--juiz <modelo>` troca o modelo avaliador.
+
+## Zelador: prévia e versão real
+
+O zelador vigia a wiki que já existe e propõe tarefas; nunca escreve na wiki. Aqui ele roda como
+**prévia**: só as regras grátis, no terminal, com as tarefas num arquivo (`zelador/tarefas.json`).
+
+| | Prévia (este repositório) | Versão real (no CA que inspirou a demo) |
+|---|---|---|
+| Quem decide o que rodar | Roda todas as regras | Um coordenador (modelo barato) escolhe os agentes a cada ciclo, dentro de um orçamento |
+| Validade | Prazo que passou sem desfecho; rascunho parado | O mesmo, mais normas oficiais com mais de 5 anos e mandatos vencidos, com confirmação por modelo barato |
+| Lacunas | O que as páginas dizem que "ainda não sabemos" | Agrupa por tema as perguntas do chat que ficaram sem resposta e as lacunas marcadas por membros |
+| Contradições | Não tem | Detector com modelo: compara só as páginas que mudaram com as vizinhas de tema; trecho citado que não existe é descartado |
+| Outros | Fonte registrada que nenhuma página cita | Moderador de arquivos soltos e acompanhamento de tarefas paradas |
+| Onde ficam as tarefas | `zelador/tarefas.json` | Supabase, com painel no site |
+| Quando roda | Quando você chama | Ronda diária (cron da Vercel) e eventos do banco (pergunta sem resposta acorda o zelador) |
+
+Em comum: **o modelo aponta, o código faz.** Toda tarefa cita a página, e nenhuma regra muda a wiki.
 
 ## Próximos passos
 
