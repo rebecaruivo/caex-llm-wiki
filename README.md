@@ -163,20 +163,56 @@ O eval do ingest respeita o plano gratuito do Gemini: espaça as chamadas e, se 
 
 ## Zelador: prévia e versão real
 
-O zelador vigia a wiki que já existe e propõe tarefas; nunca escreve na wiki. Aqui ele roda como
-**prévia**: só as regras grátis, no terminal, com as tarefas num arquivo (`zelador/tarefas.json`).
+### O que é
 
-| | Prévia (este repositório) | Versão real (no CA que inspirou a demo) |
+Uma wiki envelhece: um evento marcado acontece e ninguém registra o resultado, uma página fica em
+rascunho para sempre, uma pergunta continua sem resposta. O zelador é um agente que **lê a wiki
+periodicamente e faz uma lista de tarefas para a gestão**. Ele não corrige nada: só aponta o que
+precisa de atenção e em qual página. Quem resolve é uma pessoa, pelo ingest ou editando a wiki.
+
+### Como usar a prévia
+
+```bash
+python3 tools/zelador.py --hoje 2030-05-15   # a wiki fictícia fica em 2030; sem --hoje, usa a data de hoje
+```
+
+Exemplo de tarefa que ele cria:
+
+```text
+[alta] validade · wiki/decisoes/semana-de-integracao.md
+    Prazo passou sem desfecho: "A Semana de Integração de 22/04/2030 começará às 14h, no
+    Auditório Central." (22/04/2030). Aconteceu? Falta a fonte do resultado.
+```
+
+As tarefas aparecem no terminal e ficam em `zelador/tarefas.json`. A prévia tem três agentes,
+todos feitos de regras simples, sem modelo de IA:
+
+| Agente | O que procura | Tarefa que cria |
 |---|---|---|
-| Quem decide o que rodar | Roda todas as regras | Um coordenador (modelo barato) escolhe os agentes a cada ciclo, dentro de um orçamento |
-| Validade | Prazo que passou sem desfecho; rascunho parado | O mesmo, mais normas oficiais com mais de 5 anos e mandatos vencidos, com confirmação por modelo barato |
-| Lacunas | O que as páginas dizem que "ainda não sabemos" | Agrupa por tema as perguntas do chat que ficaram sem resposta e as lacunas marcadas por membros |
-| Contradições | Não tem | Detector com modelo: compara só as páginas que mudaram com as vizinhas de tema; trecho citado que não existe é descartado |
-| Outros | Fonte registrada que nenhuma página cita | Moderador de arquivos soltos e acompanhamento de tarefas paradas |
-| Onde ficam as tarefas | `zelador/tarefas.json` | Supabase, com painel no site |
-| Quando roda | Quando você chama | Ronda diária (cron da Vercel) e eventos do banco (pergunta sem resposta acorda o zelador) |
+| Validade | Frase com data no futuro ("será", "começará", "até", "prazo") cuja data já passou, numa página que não foi atualizada depois | "Prazo passou sem desfecho" (prioridade alta) |
+| Validade | Página em rascunho sem revisão há mais de 30 dias | "Rascunho parado" (baixa) |
+| Lacunas | Itens da seção "O que ainda não sabemos" de cada página | "Procurar fonte para: ..." (média) |
+| Fontes | Fonte registrada no manifesto que nenhuma página cita | "Fonte sem página" (média) |
 
-Em comum: **o modelo aponta, o código faz.** Toda tarefa cita a página, e nenhuma regra muda a wiki.
+### Como é na versão real
+
+No CA que inspirou esta demonstração, o zelador roda sozinho e faz mais coisas:
+
+- **Quando roda:** uma vez por dia (cron da Vercel) e também quando algo acontece no banco, por
+  exemplo uma pergunta do chat que ficou sem resposta.
+- **Quem decide o que rodar:** um coordenador (modelo barato) olha o que mudou desde o último
+  ciclo e escolhe quais agentes rodar, dentro de um orçamento por ciclo. As regras grátis sempre rodam.
+- **Agentes com modelo:**
+  - *detector de contradição:* compara as páginas que mudaram com as de tema parecido e aponta
+    afirmações incompatíveis. Se o trecho citado não existir na página, a tarefa é descartada;
+  - *caçador de lacunas:* agrupa por tema as perguntas do chat que ficaram sem resposta e as que
+    membros marcaram como lacuna;
+  - *validade:* além das regras daqui, confirma com um modelo barato e vigia normas oficiais
+    antigas e mandatos vencidos.
+- **Onde ficam as tarefas:** no Supabase, com uma página no site para a gestão ver e fechar.
+
+O princípio é o mesmo nas duas versões: **o modelo aponta, o código faz e uma pessoa decide.**
+Nenhum agente altera a wiki.
 
 ## Próximos passos
 
