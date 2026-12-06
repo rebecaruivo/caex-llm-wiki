@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+import busca_hibrida
 import config_ingestao
 import db
 import fila_ingest
@@ -80,6 +81,9 @@ class Resposta(BaseModel):
     salvo: bool = False
     pergunta_interpretada: str | None = None
     do_cache: bool = False
+    # Páginas que a busca mandou ao modelo e como ela rodou: "hibrida", "palavras" ou "tudo".
+    paginas_consultadas: list[str] = []
+    busca: str | None = None
 
 
 NAO_ENCONTRADO = "Este chat não existe mais. Alguém do CA pode ter apagado."
@@ -194,6 +198,24 @@ def lint():
     }
 
 
+def contexto_da_pergunta(pergunta, chave):
+    """Páginas que vão para o modelo: o índice e as mais relacionadas (busca híbrida, docs/busca.md).
+
+    BUSCA_MODO: "hibrida" (padrão), "palavras" ou "tudo" (a wiki inteira, como era antes).
+    Sem vetores ou com falha no embedding, a busca cai para palavras sozinha. Se nada casar,
+    manda a wiki inteira para não inventar uma lacuna. Devolve (contexto, paginas, modo_usado).
+    """
+    modo = os.environ.get("BUSCA_MODO", "hibrida")
+    if modo == "tudo":
+        return montar_wiki(), [], "tudo"
+    achado = busca_hibrida.buscar(pergunta, RAIZ, chave=chave, modo=modo)
+    if achado["aviso"]:
+        print(f"Busca sem vetores: {achado['aviso']}", flush=True)
+    if not achado["paginas"]:
+        return montar_wiki(), [], "tudo"
+    return busca_hibrida.montar_contexto(achado["paginas"], RAIZ), achado["paginas"], achado["modo"]
+
+
 @app.post("/api/perguntar", response_model=Resposta)
 def perguntar(dados: Annotated[Pergunta, Body(openapi_examples=EXEMPLOS_PERGUNTA)]):
     """Recebe uma pergunta e devolve a resposta do oráculo com as fontes citadas."""
@@ -237,12 +259,14 @@ def perguntar(dados: Annotated[Pergunta, Body(openapi_examples=EXEMPLOS_PERGUNTA
         except db.ErroBanco as erro:
             print(f"Falha ao ler o cache: {erro}", flush=True)
 
+    paginas_consultadas, modo_busca = [], None
     if guardada:
         resultado = {"resposta": guardada["resposta"], "fontes": guardada["fontes"], "citacoes_invalidas": []}
     else:
-        # Passo 2: o oráculo de sempre, avaliado pelos evals, responde a pergunta completa.
+        # Passo 2: a busca escolhe as páginas e o oráculo responde a pergunta completa só com elas.
         try:
-            resultado = responder(interpretada, chave, modelo, tentativas=2)
+            contexto, paginas_consultadas, modo_busca = contexto_da_pergunta(interpretada, chave)
+            resultado = responder(interpretada, chave, modelo, wiki=contexto, tentativas=2)
         except ErroApi as erro:
             print(f"Falha ao consultar o modelo: {erro}", flush=True)
             raise HTTPException(status_code=502, detail="Não foi possível consultar o modelo agora. Tente novamente.") from erro
@@ -253,6 +277,8 @@ def perguntar(dados: Annotated[Pergunta, Body(openapi_examples=EXEMPLOS_PERGUNTA
             except db.ErroBanco as erro:
                 print(f"Falha ao guardar no cache: {erro}", flush=True)
     resultado["do_cache"] = bool(guardada)
+    resultado["paginas_consultadas"] = paginas_consultadas
+    resultado["busca"] = modo_busca
 
     # Salvar é um extra: se o banco falhar, a pessoa recebe a resposta mesmo assim.
     resultado["salvo"] = False

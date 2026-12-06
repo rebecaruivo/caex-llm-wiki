@@ -1,2 +1,5 @@
 fastapi==0.117.1
 tzdata
+numpy>=1.26
+onnxruntime>=1.18
+tokenizers>=0.19

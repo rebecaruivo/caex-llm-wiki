@@ -1,0 +1,20 @@
+{
+  "descricao": "Avaliação da busca: para cada pergunta, as páginas que deveriam ser encontradas. 'acerto' vale se qualquer página esperada aparece entre as k primeiras. Perguntas fictícias, escritas a partir da wiki do CAEX no estilo do SearchTome (uma pergunta por trecho, com a página como gabarito), com paráfrases de propósito. A wiki de demonstração é pequena: com 6 páginas, o acerto@5 quase sempre é alto; o acerto@1 é o que diferencia os modos.",
+  "perguntas": [
+    {"id": "B01", "tipo": "direta", "pergunta": "Quando é a Semana de Integração?", "paginas": ["wiki/decisoes/semana-de-integracao.md"]},
+    {"id": "B02", "tipo": "atualizacao", "pergunta": "A recepção dos calouros ainda é dia 15 de abril?", "paginas": ["wiki/decisoes/semana-de-integracao.md"]},
+    {"id": "B03", "tipo": "direta", "pergunta": "Qual é o orçamento da Semana de Integração?", "paginas": ["wiki/decisoes/semana-de-integracao.md"]},
+    {"id": "B04", "tipo": "parafrase", "pergunta": "Quanto dinheiro foi liberado para receber os novatos?", "paginas": ["wiki/decisoes/semana-de-integracao.md"]},
+    {"id": "B05", "tipo": "parafrase", "pergunta": "Onde e a que horas começa o evento dos ingressantes?", "paginas": ["wiki/decisoes/semana-de-integracao.md"]},
+    {"id": "B06", "tipo": "direta", "pergunta": "Qual o horário de funcionamento da sala do CA?", "paginas": ["wiki/decisoes/horario-de-funcionamento-da-sala.md"]},
+    {"id": "B07", "tipo": "parafrase", "pergunta": "Com quem eu pego a chave para abrir o espaço do centro acadêmico?", "paginas": ["wiki/decisoes/horario-de-funcionamento-da-sala.md"]},
+    {"id": "B08", "tipo": "parafrase", "pergunta": "Dá para entrar lá no sábado?", "paginas": ["wiki/decisoes/horario-de-funcionamento-da-sala.md"]},
+    {"id": "B09", "tipo": "direta", "pergunta": "Como criar um grupo de trabalho?", "paginas": ["wiki/processos/grupos-de-trabalho.md"]},
+    {"id": "B10", "tipo": "parafrase", "pergunta": "Quantas pessoas eu preciso juntar para montar uma comissão?", "paginas": ["wiki/processos/grupos-de-trabalho.md"]},
+    {"id": "B11", "tipo": "sigla", "pergunta": "O que é GT?", "paginas": ["wiki/glossario.md", "wiki/processos/grupos-de-trabalho.md"]},
+    {"id": "B12", "tipo": "lacuna", "pergunta": "Qual é o quórum mínimo de uma assembleia?", "paginas": ["wiki/processos/assembleia.md"]},
+    {"id": "B13", "tipo": "parafrase", "pergunta": "Como funciona a votação na reunião geral dos estudantes?", "paginas": ["wiki/processos/assembleia.md"]},
+    {"id": "B14", "tipo": "direta", "pergunta": "Quem compõe a mesa da assembleia?", "paginas": ["wiki/processos/assembleia.md"]},
+    {"id": "B15", "tipo": "parafrase", "pergunta": "O que vai ter na programação para os calouros?", "paginas": ["wiki/decisoes/semana-de-integracao.md"]}
+  ]
+}

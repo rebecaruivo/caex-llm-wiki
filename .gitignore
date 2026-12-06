@@ -6,3 +6,5 @@ registros.jsonl
 .agents/
 .claude/
 skills-lock.json
+evals/busca/.cache-vetores.json
+zelador/
