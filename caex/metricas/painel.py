@@ -28,6 +28,7 @@ def _dia_local(instante):
 
 
 def inicio_da_semana(dia):
+    """Segunda-feira da semana do dia."""
     return dia - timedelta(days=dia.weekday())
 
 

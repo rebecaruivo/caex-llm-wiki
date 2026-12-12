@@ -57,6 +57,7 @@ def _data(texto):
 
 
 def tarefa(agente, pagina, titulo, detalhe, prioridade="media"):
+    """Uma tarefa da prévia do zelador, no formato que vai para o JSON."""
     return {"agente": agente, "pagina": pagina, "titulo": titulo, "detalhe": detalhe, "prioridade": prioridade}
 
 
@@ -118,6 +119,7 @@ def ciclo(base=ROOT, hoje=None, dias=DIAS_RASCUNHO):
 
 
 def salvar(tarefas, base=ROOT, hoje=None):
+    """Grava as tarefas em zelador/tarefas.json e devolve o caminho do arquivo."""
     arquivo = Path(base) / ARQUIVO_TAREFAS
     arquivo.parent.mkdir(parents=True, exist_ok=True)
     dados = {"gerado_em": (hoje or date.today()).isoformat(), "tarefas": tarefas}

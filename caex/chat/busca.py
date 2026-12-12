@@ -50,6 +50,7 @@ me meu minha eu voce faz faco fazer da dar quero dá ha nao sim the
 
 @dataclass(frozen=True)
 class Secao:
+    """Um trecho de página da wiki: a página, o caminho de títulos até ele e o texto."""
     pagina: str  # "wiki/processos/reingresso.md"
     trilha: str  # "Reingresso > O que as fontes dizem"
     texto: str
@@ -123,6 +124,7 @@ def secoes_da_pagina(rel, texto):
 
 
 def carregar_secoes(base=ROOT):
+    """Todas as seções das páginas da wiki, menos índice, log e pendências."""
     base = Path(base)
     secoes = []
     for pagina in sorted((base / "wiki").rglob("*.md")):
@@ -174,6 +176,7 @@ def ranking_bm25(pergunta, secoes, k1=1.5, b=0.75):
 # ---------- Significado (vetores) ----------
 
 def ler_vetores(base=ROOT):
+    """Conteúdo de conhecimento/indice/vetores.json, ou None se ainda não foi gerado."""
     arquivo = Path(base) / ARQUIVO_VETORES
     if not arquivo.exists():
         return None
@@ -209,6 +212,7 @@ def indexar(base=ROOT, chave=None, gerar=None, identificador=None):
 
 
 def ranking_vetores(vetor_pergunta, secoes, vetores):
+    """Índices das seções em ordem de semelhança (cosseno) com o vetor da pergunta."""
     notas = []
     for i, s in enumerate(secoes):
         v = vetores.get(s.id)

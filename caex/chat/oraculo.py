@@ -81,6 +81,7 @@ def montar_wiki():
 
 
 def carregar_prompt():
+    """Texto de prompts/oraculo.md."""
     return caminhos.prompt("oraculo")
 
 
@@ -95,6 +96,7 @@ def citacoes_invalidas(resposta, validos):
 
 
 def montar_prompt(pergunta, modelo_prompt, wiki):
+    """Prompt do oráculo com as páginas e a pergunta no lugar dos marcadores."""
     return modelo_prompt.replace("{{paginas}}", wiki).replace("{{pergunta}}", pergunta)
 
 
@@ -158,10 +160,12 @@ HISTORICO_MAXIMO = 3
 
 
 def carregar_prompt_reescrita():
+    """Texto de prompts/reescrita.md."""
     return caminhos.prompt("reescrita")
 
 
 def montar_prompt_reescrita(pergunta, anteriores, modelo_prompt):
+    """Prompt da reescrita com as perguntas anteriores e a pergunta nova."""
     valores = {
         "historico": "\n".join(f"- {h}" for h in anteriores),
         "pergunta": pergunta,

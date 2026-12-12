@@ -592,6 +592,7 @@ def _validar_contradicoes(contradicoes, fontes_validas):
 
 
 def copiar_wiki(base):
+    """Cópia em memória de todas as páginas, para desfazer se a compilação falhar."""
     wiki = Path(base) / "wiki"
     return {
         pagina.relative_to(wiki).as_posix(): pagina.read_text(encoding="utf-8")
@@ -600,6 +601,7 @@ def copiar_wiki(base):
 
 
 def restaurar_wiki(base, snapshot):
+    """Volta a wiki ao estado de `copiar_wiki`: regrava as páginas e apaga as criadas depois."""
     wiki = Path(base) / "wiki"
     atuais = {pagina.relative_to(wiki).as_posix() for pagina in wiki.rglob("*.md")}
     for relativo in sorted(atuais - set(snapshot)):
@@ -611,6 +613,7 @@ def restaurar_wiki(base, snapshot):
 
 
 def normalizar_lint(resultado):
+    """Resultado do lint num formato só (dicionário com erros e avisos), aceitando o antigo em lista."""
     if isinstance(resultado, dict):
         return {
             "erros": list(resultado.get("erros", []) or []),
@@ -620,6 +623,7 @@ def normalizar_lint(resultado):
 
 
 def erros_de_lint(resultado, source_id):
+    """Erros do lint como texto, com o ID da fonte que está sendo compilada."""
     itens = resultado.get("erros", []) if isinstance(resultado, dict) else resultado
     erros = []
     for erro in itens or []:

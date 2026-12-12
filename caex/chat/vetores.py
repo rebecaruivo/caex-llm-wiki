@@ -45,10 +45,12 @@ class ErroEmbedding(Exception):
 
 
 def modelo_atual():
+    """Modelo de embedding escolhido em EMBEDDING_MODELO (padrão: e5-small)."""
     return os.environ.get("EMBEDDING_MODELO", MODELO_PADRAO)
 
 
 def pasta_cache():
+    """Onde os arquivos do modelo ficam: EMBEDDING_CACHE, /tmp na Vercel ou ~/.cache no computador."""
     if os.environ.get("EMBEDDING_CACHE"):
         return Path(os.environ["EMBEDDING_CACHE"])
     if os.environ.get("VERCEL"):
@@ -84,6 +86,7 @@ def _baixar(repo, caminho, destino):
 
 
 def arquivos_do_modelo(nome):
+    """Caminhos do modelo e do tokenizer no cache, baixando o que faltar."""
     config = MODELOS_ONNX[nome]
     pasta = pasta_cache() / config["repo"].replace("/", "__") / REVISAO
     caminhos = {}
