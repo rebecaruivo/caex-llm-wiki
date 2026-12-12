@@ -3,8 +3,8 @@ import json
 import unittest
 from datetime import datetime, timezone
 
-from caex.api import main as app
 from tools import ingest_pr_fechado as fechar
+from caex.ingestao.site import envio as envio_site
 
 
 AGORA = datetime(2026, 11, 8, 12, 0, tzinfo=timezone.utc)
@@ -136,7 +136,7 @@ class FechamentoTest(unittest.TestCase):
         self.assertTrue(resultado["avanco"]["disparado"])
 
     def test_reusa_a_funcao_talvez_avancar_fila_do_app(self):
-        self.assertIs(fechar.talvez_avancar_fila, app.talvez_avancar_fila)
+        self.assertIs(fechar.talvez_avancar_fila, envio_site.talvez_avancar_fila)
 
     def test_repositorio_diferente_e_recusado(self):
         with self.assertRaises(fechar.ErroEvento):

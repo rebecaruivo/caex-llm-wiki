@@ -36,7 +36,7 @@ def _iso_utc(valor):
 
 
 def preparar_publicacao(
-    raiz,
+    base,
     fonte,
     source_id,
     submetido_em,
@@ -52,7 +52,7 @@ def preparar_publicacao(
     substituição exata dos nomes. O manifesto só recebe fontes aprovadas;
     quarentena nunca chega aqui.
     """
-    raiz = Path(raiz)
+    base = Path(base)
     tipo = fonte["tipo"]
     derivado = (
         texto_derivado
@@ -60,12 +60,12 @@ def preparar_publicacao(
         else fonte_derivada(fonte["texto"], nomes)
     )
     arquivo = arquivo_fonte_derivada(source_id, tipo)
-    destino = raiz / arquivo
+    destino = base / arquivo
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_bytes(derivado.encode("utf-8"))
 
     if manifesto is None:
-        manifesto = carregar_manifesto(raiz)
+        manifesto = carregar_manifesto(base)
     fontes = manifesto.setdefault("fontes", [])
     if any(item.get("id") == source_id for item in fontes):
         raise ErroPublicacao(f"source_id já existe no manifesto: {source_id}")
@@ -80,7 +80,7 @@ def preparar_publicacao(
     fontes.append(entrada)
     if isinstance(submetido_em, str) and len(submetido_em) >= 10:
         manifesto["atualizado_em"] = submetido_em[:10]
-    (raiz / "fontes/manifest.json").write_text(
+    (base / "fontes/manifest.json").write_text(
         json.dumps(manifesto, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
@@ -243,9 +243,9 @@ def montar_corpo_pr(
     return "\n".join(linhas).rstrip() + "\n"
 
 
-def _rodar_comando(comando, raiz):
+def _rodar_comando(comando, base):
     processo = subprocess.run(
-        comando, cwd=str(raiz), capture_output=True, text=True, check=False
+        comando, cwd=str(base), capture_output=True, text=True, check=False
     )
     if processo.returncode != 0:
         detalhe = (processo.stderr or processo.stdout or "").strip()
@@ -255,16 +255,16 @@ def _rodar_comando(comando, raiz):
     return processo.stdout
 
 
-def _git_padrao(argumentos, raiz):
-    return _rodar_comando(["git", *argumentos], raiz)
+def _git_padrao(argumentos, base):
+    return _rodar_comando(["git", *argumentos], base)
 
 
-def _gh_padrao(argumentos, raiz):
-    return _rodar_comando(["gh", *argumentos], raiz)
+def _gh_padrao(argumentos, base):
+    return _rodar_comando(["gh", *argumentos], base)
 
 
 def abrir_pr(
-    raiz,
+    base,
     source_id,
     titulo,
     corpo,
@@ -275,7 +275,7 @@ def abrir_pr(
     gh=None,
 ):
     """Cria branch, um único commit e abre o PR com efeitos injetáveis."""
-    raiz = Path(raiz)
+    base = Path(base)
     git = git or _git_padrao
     gh = gh or _gh_padrao
     branch = f"ingest/{source_id}"
@@ -286,12 +286,12 @@ def abrir_pr(
 
     trocou_branch = commit_feito = False
     try:
-        git(["checkout", "-B", branch], raiz)
+        git(["checkout", "-B", branch], base)
         trocou_branch = True
-        git(["add", "--all"], raiz)
-        git(["commit", "-m", mensagem], raiz)
+        git(["add", "--all"], base)
+        git(["commit", "-m", mensagem], base)
         commit_feito = True
-        git(["push", "-u", "origin", branch], raiz)
+        git(["push", "-u", "origin", branch], base)
         argumentos_gh = [
             "pr",
             "create",
@@ -306,18 +306,18 @@ def abrir_pr(
         ]
         for rotulo in rotulos:
             argumentos_gh.extend(["--label", rotulo])
-        saida = gh(argumentos_gh, raiz)
+        saida = gh(argumentos_gh, base)
     except Exception:
         # Best-effort: desfaz o commit local e volta ao branch anterior para
         # que uma falha de push/PR não deixe o repositório sujo.
         if commit_feito:
             try:
-                git(["reset", "--hard", "HEAD~1"], raiz)
+                git(["reset", "--hard", "HEAD~1"], base)
             except Exception:  # noqa: BLE001 - preserva o erro original
                 pass
         if trocou_branch:
             try:
-                git(["checkout", "-"], raiz)
+                git(["checkout", "-"], base)
             except Exception:  # noqa: BLE001 - preserva o erro original
                 pass
         raise
@@ -359,19 +359,19 @@ def _emitir_resultado(
         notificar(payload)
 
 
-def _restaurar_publicacao(raiz, snapshot_wiki, manifesto_original, derivado):
-    _restaurar_wiki(raiz, snapshot_wiki)
-    (Path(raiz) / "fontes/manifest.json").write_text(
+def _restaurar_publicacao(base, snapshot_wiki, manifesto_original, derivado):
+    _restaurar_wiki(base, snapshot_wiki)
+    (Path(base) / "fontes/manifest.json").write_text(
         manifesto_original, encoding="utf-8"
     )
-    caminho = Path(raiz) / derivado
+    caminho = Path(base) / derivado
     if caminho.exists():
         caminho.unlink()
 
 
 def publicar(
     fonte,
-    raiz,
+    base,
     chamar_modelo,
     *,
     resultado_triagem=None,
@@ -397,7 +397,7 @@ def publicar(
     entra no manifesto e não abre PR. Todos os efeitos externos são
     injetáveis (`lint`, `git`, `gh`, relógio e notificação).
     """
-    raiz = Path(raiz)
+    base = Path(base)
     resultado_triagem = resultado_triagem or {}
     nomes = list(nomes if nomes is not None else resultado_triagem.get("nomes") or [])
     if isinstance(existentes, dict):
@@ -424,7 +424,7 @@ def publicar(
         }
 
     fonte = validar_fonte(fonte)
-    ids = _ids_existentes(raiz, existentes)
+    ids = _ids_existentes(base, existentes)
     if source_id is None:
         source_id = gerar_source_id(
             fonte["tipo"], fonte["data"], ids, fonte["texto"], sufixo_sempre=True
@@ -438,7 +438,7 @@ def publicar(
     hash_ = hash_conteudo(fonte["texto"])
     if possivel_duplicata is None:
         try:
-            manifesto_atual = carregar_manifesto(raiz)
+            manifesto_atual = carregar_manifesto(base)
         except (OSError, ValueError, KeyError):
             manifesto_atual = None
         possivel_duplicata = detectar_duplicata_proxima(
@@ -447,13 +447,13 @@ def publicar(
             manifesto=manifesto_atual,
             jobs=jobs,
         )
-    snapshot_wiki = _snapshot_wiki(raiz)
-    manifesto_original = (raiz / "fontes/manifest.json").read_text(encoding="utf-8")
+    snapshot_wiki = _snapshot_wiki(base)
+    manifesto_original = (base / "fontes/manifest.json").read_text(encoding="utf-8")
 
     try:
         compilacao = compilar(
             fonte,
-            raiz,
+            base,
             chamar_modelo,
             source_id=source_id,
             nomes=nomes,
@@ -497,7 +497,7 @@ def publicar(
         }
 
     publicacao = preparar_publicacao(
-        raiz,
+        base,
         fonte,
         source_id,
         submetido_em,
@@ -509,11 +509,11 @@ def publicar(
         from caex.conhecimento.lint import revisar
 
         lint = revisar
-    resultado_lint = _normalizar_lint(lint(raiz))
+    resultado_lint = _normalizar_lint(lint(base))
     erros_lint = _erros_de_lint(resultado_lint, source_id)
     if erros_lint:
         _restaurar_publicacao(
-            raiz, snapshot_wiki, manifesto_original, publicacao["arquivo"]
+            base, snapshot_wiki, manifesto_original, publicacao["arquivo"]
         )
         _emitir_resultado(
             "falhou",
@@ -557,7 +557,7 @@ def publicar(
         rotulos.append("possivel-duplicata")
     try:
         pr = abrir_pr(
-            raiz,
+            base,
             source_id,
             fonte["titulo"],
             corpo,
@@ -568,7 +568,7 @@ def publicar(
         )
     except ErroPublicacao as erro:
         _restaurar_publicacao(
-            raiz, snapshot_wiki, manifesto_original, publicacao["arquivo"]
+            base, snapshot_wiki, manifesto_original, publicacao["arquivo"]
         )
         _emitir_resultado(
             "falhou",
@@ -588,7 +588,7 @@ def publicar(
         }
     except Exception:
         _restaurar_publicacao(
-            raiz, snapshot_wiki, manifesto_original, publicacao["arquivo"]
+            base, snapshot_wiki, manifesto_original, publicacao["arquivo"]
         )
         raise
 

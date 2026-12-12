@@ -6,8 +6,12 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 from uuid import uuid4
 
-from caex.api import main as app
 from caex.ingestao.site import github_ingest
+from caex.api import main
+from fastapi import HTTPException
+from caex.api.rotas import envio as rotas_envio
+from caex.ingestao.site import manutencao
+from tests.support import trocar_banco
 
 
 def iso(momento):
@@ -141,7 +145,7 @@ class BaseManutencao(unittest.TestCase):
         self.fake = FakeDB()
         self.payloads = []
         self.avancos = []
-        self.patch_db = patch.object(app, "db", self.fake)
+        self.patch_db = trocar_banco(self.fake)
         self.patch_db.start()
         self.addCleanup(self.patch_db.stop)
 
@@ -149,10 +153,10 @@ class BaseManutencao(unittest.TestCase):
         kwargs.setdefault("agora", lambda: AGORA)
         kwargs.setdefault("notificar", self.payloads.append)
         kwargs.setdefault("avancar", lambda: self.avancos.append(1) or {"disparado": False})
-        return app.executar_manutencao(**kwargs)
+        return manutencao.executar_manutencao(**kwargs)
 
     def test_rota_de_manutencao_vem_antes_do_uuid_dinamico(self):
-        caminhos = [rota.path for rota in app.app.routes]
+        caminhos = [rota.path for rota in main.app.routes]
         self.assertLess(
             caminhos.index("/api/ingest/manutencao"),
             caminhos.index("/api/ingest/{job_id}"),
@@ -160,23 +164,23 @@ class BaseManutencao(unittest.TestCase):
 
     def test_auth_exige_bearer_do_cron_secret(self):
         with patch.dict(os.environ, {"CRON_SECRET": "segredo"}, clear=False):
-            with self.assertRaises(app.HTTPException) as erro:
-                app.manutencao(FakeRequest())
+            with self.assertRaises(HTTPException) as erro:
+                rotas_envio.executar_manutencao(FakeRequest())
             self.assertEqual(erro.exception.status_code, 401)
-            with self.assertRaises(app.HTTPException) as erro:
-                app.manutencao(FakeRequest("Bearer errado"))
+            with self.assertRaises(HTTPException) as erro:
+                rotas_envio.executar_manutencao(FakeRequest("Bearer errado"))
             self.assertEqual(erro.exception.status_code, 401)
 
     def test_auth_sem_cron_secret_recusa(self):
         with patch.dict(os.environ, {"CRON_SECRET": ""}, clear=False):
-            with self.assertRaises(app.HTTPException) as erro:
-                app.manutencao(FakeRequest("Bearer qualquer"))
+            with self.assertRaises(HTTPException) as erro:
+                rotas_envio.executar_manutencao(FakeRequest("Bearer qualquer"))
         self.assertEqual(erro.exception.status_code, 401)
 
     def test_auth_correta_executa(self):
         with patch.dict(os.environ, {"CRON_SECRET": "segredo"}, clear=False):
-            with patch.object(app, "executar_manutencao", lambda: {"expirados": 0}):
-                resposta = app.manutencao(FakeRequest("Bearer segredo"))
+            with patch.object(manutencao, "executar_manutencao", lambda: {"expirados": 0}):
+                resposta = rotas_envio.executar_manutencao(FakeRequest("Bearer segredo"))
         self.assertEqual(resposta["status"], "ok")
 
 

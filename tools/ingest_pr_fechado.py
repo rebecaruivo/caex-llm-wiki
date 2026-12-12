@@ -24,7 +24,7 @@ from caex.ingestao import config as config_ingestao  # noqa: E402
 from caex.banco import db  # noqa: E402
 from caex.ingestao.site import reconciliacao  # noqa: E402
 from caex.comum import tempo  # noqa: E402
-from caex.api.main import talvez_avancar_fila  # noqa: E402
+from caex.ingestao.site.envio import talvez_avancar_fila  # noqa: E402
 
 
 class ErroEvento(ValueError):

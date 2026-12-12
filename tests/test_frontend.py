@@ -9,10 +9,15 @@ from uuid import uuid4
 
 from fastapi.responses import FileResponse
 
-from caex.api import main as app
 from caex.ingestao import config as config_ingestao
 from caex.banco import db
 from caex.ingestao import manifesto
+from caex.api import main
+from fastapi import HTTPException
+from caex.ingestao.site import envio as envio_site
+from caex.api.rotas import envio as rotas_envio
+from caex.api.rotas import paginas
+from tests.support import trocar_banco
 RAIZ = Path(__file__).resolve().parents[1]
 STATIC = RAIZ / "web"
 
@@ -120,19 +125,19 @@ def dados_envio(**mudancas):
 
 class TestRotasDasPaginas(unittest.TestCase):
     def test_enviar_entrega_html_sem_cache(self):
-        resposta = app.pagina_enviar()
+        resposta = paginas.enviar()
         self.assertIsInstance(resposta, FileResponse)
         self.assertEqual(Path(resposta.path).name, "enviar.html")
         self.assertEqual(resposta.headers.get("cache-control"), "no-cache")
 
     def test_andamento_entrega_o_mesmo_html_sem_cache(self):
-        resposta = app.pagina_andamento(str(uuid4()))
+        resposta = paginas.andamento_do_envio(str(uuid4()))
         self.assertIsInstance(resposta, FileResponse)
         self.assertEqual(Path(resposta.path).name, "enviar.html")
         self.assertEqual(resposta.headers.get("cache-control"), "no-cache")
 
     def test_rotas_registradas_sem_quebrar_estaticos(self):
-        caminhos = {rota.path for rota in app.app.routes}
+        caminhos = {rota.path for rota in main.app.routes}
         self.assertIn("/enviar", caminhos)
         self.assertIn("/enviar/{job_id}", caminhos)
         self.assertIn("/static", caminhos)
@@ -140,8 +145,8 @@ class TestRotasDasPaginas(unittest.TestCase):
         self.assertIn("/revisar", caminhos)
 
     def test_paginas_existentes_continuam_iguais(self):
-        self.assertEqual(Path(app.interface().path).name, "index.html")
-        self.assertEqual(Path(app.pagina_revisao().path).name, "revisar.html")
+        self.assertEqual(Path(paginas.chat().path).name, "index.html")
+        self.assertEqual(Path(paginas.revisar().path).name, "revisar.html")
 
 
 class TestPaginaEnviar(unittest.TestCase):
@@ -244,7 +249,7 @@ class TestNavegacaoComum(unittest.TestCase):
 class ContratoBase(unittest.TestCase):
     def setUp(self):
         self.fake = FakeDB()
-        db_patch = patch.object(app, "db", self.fake)
+        db_patch = trocar_banco(self.fake)
         db_patch.start()
         self.addCleanup(db_patch.stop)
 
@@ -260,20 +265,20 @@ class ContratoBase(unittest.TestCase):
 
         patches = [
             patch.object(config_ingestao, "INGEST_ABERTO", True),
-            patch.object(app, "verificar_turnstile", lambda token, ip: token == "token-ok"),
-            patch.object(app, "disparar_worker", lambda job_id: True),
-            patch.object(app, "_agora", lambda: datetime(2026, 11, 8, 12, 0, tzinfo=timezone.utc)),
-            patch.object(app, "_duplicata_manifesto", lambda hash_: None),
+            patch.object(envio_site, "verificar_turnstile", lambda token, ip: token == "token-ok"),
+            patch.object(envio_site, "disparar_worker", lambda job_id: True),
+            patch.object(envio_site, "agora", lambda: datetime(2026, 11, 8, 12, 0, tzinfo=timezone.utc)),
+            patch.object(envio_site, "duplicata_no_manifesto", lambda hash_: None),
         ]
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
 
     def enviar(self, dados=None):
-        return app.enviar(FakeRequest(), dados if dados is not None else dados_envio())
+        return rotas_envio.enviar(FakeRequest(), dados if dados is not None else dados_envio())
 
     def erro(self, dados=None):
-        with self.assertRaises(app.HTTPException) as contexto:
+        with self.assertRaises(HTTPException) as contexto:
             self.enviar(dados)
         return contexto.exception
 
@@ -297,7 +302,7 @@ class ContratoBase(unittest.TestCase):
 
 class TestContratoConfig(ContratoBase):
     def test_config_shape_consumido_pela_pagina(self):
-        resposta = app.config_enviar()
+        resposta = rotas_envio.configuracao()
         self.assertEqual(
             set(resposta),
             {"aberto", "turnstile_site_key", "max_bytes", "tipos"},
@@ -315,7 +320,7 @@ class TestContratoConfig(ContratoBase):
 
     def test_config_fechado(self):
         with patch.object(config_ingestao, "INGEST_ABERTO", False):
-            self.assertIs(app.config_enviar()["aberto"], False)
+            self.assertIs(rotas_envio.configuracao()["aberto"], False)
 
 
 class TestContratoEnvio(ContratoBase):
@@ -331,14 +336,14 @@ class TestContratoEnvio(ContratoBase):
     def test_mensagens_por_status(self):
         with patch.object(config_ingestao, "INGEST_ABERTO", False):
             fechado = self.erro({"tipo": "invalido"})
-        self.assertEqual((fechado.status_code, fechado.detail), (503, app.MSG_ENVIO_FECHADO))
+        self.assertEqual((fechado.status_code, fechado.detail), (503, envio_site.MSG_ENVIO_FECHADO))
 
         with patch.dict(os.environ, {"TURNSTILE_SITE_KEY": ""}):
             sem_chave = self.erro()
-        self.assertEqual((sem_chave.status_code, sem_chave.detail), (503, app.MSG_ENVIO_FECHADO))
+        self.assertEqual((sem_chave.status_code, sem_chave.detail), (503, envio_site.MSG_ENVIO_FECHADO))
 
         pii = self.erro(dados_envio(texto="Fale com pessoa@gmail.com"))
-        self.assertEqual((pii.status_code, pii.detail), (422, app.MSG_PII))
+        self.assertEqual((pii.status_code, pii.detail), (422, envio_site.MSG_PII))
 
         titulo = self.erro(dados_envio(titulo="oi"))
         self.assertEqual(titulo.status_code, 422)
@@ -348,9 +353,9 @@ class TestContratoEnvio(ContratoBase):
         self.assertEqual(data.status_code, 422)
         self.assertIn("Data", data.detail)
 
-        with patch.object(app, "verificar_turnstile", lambda token, ip: False):
+        with patch.object(envio_site, "verificar_turnstile", lambda token, ip: False):
             verificado = self.erro()
-        self.assertEqual((verificado.status_code, verificado.detail), (403, app.MSG_TURNSTILE))
+        self.assertEqual((verificado.status_code, verificado.detail), (403, envio_site.MSG_TURNSTILE))
 
     def test_duplicata(self):
         texto = dados_envio()["texto"]
@@ -372,7 +377,7 @@ class TestContratoEnvio(ContratoBase):
         self.assertEqual(por_ip.detail, "Limite de 1 envios por dia. Tente novamente amanhã.")
 
         self.fake = FakeDB()
-        with patch.object(app, "db", self.fake):
+        with trocar_banco(self.fake):
             self.fake.limites["global:2026-11-08"] = config_ingestao.INGEST_MAX_DIA
             global_ = self.erro()
         self.assertEqual(global_.status_code, 429)
@@ -383,7 +388,7 @@ class TestContratoEnvio(ContratoBase):
 class TestContratoAndamento(ContratoBase):
     def test_payload_publico_e_mensagem_na_fila(self):
         job = self.job()
-        resposta = app.andamento(job["id"], FakeRequest())
+        resposta = rotas_envio.consultar_andamento(job["id"], FakeRequest())
         self.assertEqual(
             set(resposta),
             {
@@ -397,22 +402,22 @@ class TestContratoAndamento(ContratoBase):
 
     def test_mensagem_de_processando(self):
         job = self.job(status="processando", etapa="compilando")
-        resposta = app.andamento(job["id"], FakeRequest())
+        resposta = rotas_envio.consultar_andamento(job["id"], FakeRequest())
         self.assertIsNone(resposta["posicao_fila"])
         self.assertEqual(resposta["mensagem"], "Processando: compilando a proposta.")
 
     def test_404_de_uuid_invalido_nao_consulta(self):
-        with self.assertRaises(app.HTTPException) as contexto:
-            app.andamento("nao-e-uuid", FakeRequest())
+        with self.assertRaises(HTTPException) as contexto:
+            rotas_envio.consultar_andamento("nao-e-uuid", FakeRequest())
         self.assertEqual(contexto.exception.status_code, 404)
-        self.assertEqual(contexto.exception.detail, app.MSG_NAO_DISPONIVEL)
+        self.assertEqual(contexto.exception.detail, envio_site.MSG_NAO_DISPONIVEL)
         self.assertEqual(self.fake.buscas, 0)
 
     def test_404_de_job_inexistente(self):
-        with self.assertRaises(app.HTTPException) as contexto:
-            app.andamento(str(uuid4()), FakeRequest())
+        with self.assertRaises(HTTPException) as contexto:
+            rotas_envio.consultar_andamento(str(uuid4()), FakeRequest())
         self.assertEqual(contexto.exception.status_code, 404)
-        self.assertEqual(contexto.exception.detail, app.MSG_NAO_DISPONIVEL)
+        self.assertEqual(contexto.exception.detail, envio_site.MSG_NAO_DISPONIVEL)
 
 
 if __name__ == "__main__":

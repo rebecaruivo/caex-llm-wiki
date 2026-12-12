@@ -175,12 +175,12 @@ def hash_linha(linha):
     return hashlib.sha256(linha.encode("utf-8")).hexdigest()[:4]
 
 
-def montar_contexto_numerado(raiz):
+def montar_contexto_numerado(base):
     """Monta a wiki como blocos `<pagina>` com linhas numeradas e hash."""
-    raiz = Path(raiz)
+    base = Path(base)
     partes = []
-    for pagina in sorted((raiz / "wiki").rglob("*.md")):
-        relativo = pagina.relative_to(raiz).as_posix()
+    for pagina in sorted((base / "wiki").rglob("*.md")):
+        relativo = pagina.relative_to(base).as_posix()
         partes.append(f'<pagina caminho="{relativo}">')
         for numero, linha in enumerate(pagina.read_text(encoding="utf-8").splitlines(), 1):
             partes.append(f"L{numero} [hash={hash_linha(linha)}] {linha}")
@@ -389,14 +389,14 @@ def _atualizar_frontmatter_tocado(linhas, data_documento):
         _definir_campo(linhas, "atualizado_em", nova.isoformat())
 
 
-def _caminho_da_pagina(raiz, pagina):
+def _caminho_da_pagina(base, pagina):
     if not isinstance(pagina, str) or not pagina.strip():
         raise ErroOperacao("operação sem 'pagina'")
     relativo = Path(pagina)
     if relativo.is_absolute() or ".." in relativo.parts:
         raise ErroOperacao(f"caminho de página inválido: {pagina!r}")
-    alvo = (Path(raiz) / relativo).resolve()
-    wiki = (Path(raiz) / "wiki").resolve()
+    alvo = (Path(base) / relativo).resolve()
+    wiki = (Path(base) / "wiki").resolve()
     if not alvo.is_relative_to(wiki):
         raise ErroOperacao(f"página fora da wiki: {pagina!r}")
     if not alvo.is_file():
@@ -404,7 +404,7 @@ def _caminho_da_pagina(raiz, pagina):
     return alvo
 
 
-def _caminho_novo(raiz, caminho):
+def _caminho_novo(base, caminho):
     if not isinstance(caminho, str) or not caminho.strip():
         raise ErroOperacao("criar_pagina sem 'caminho'")
     relativo = Path(caminho)
@@ -419,8 +419,8 @@ def _caminho_novo(raiz, caminho):
         raise ErroOperacao(
             "página nova só pode ficar em wiki/processos ou wiki/decisoes"
         )
-    alvo = (Path(raiz) / relativo).resolve()
-    wiki = (Path(raiz) / "wiki").resolve()
+    alvo = (Path(base) / relativo).resolve()
+    wiki = (Path(base) / "wiki").resolve()
     if not alvo.is_relative_to(wiki):
         raise ErroOperacao(f"página fora da wiki: {caminho!r}")
     if alvo.exists():
@@ -591,16 +591,16 @@ def _validar_contradicoes(contradicoes, fontes_validas):
     return itens
 
 
-def _snapshot_wiki(raiz):
-    wiki = Path(raiz) / "wiki"
+def _snapshot_wiki(base):
+    wiki = Path(base) / "wiki"
     return {
         pagina.relative_to(wiki).as_posix(): pagina.read_text(encoding="utf-8")
         for pagina in wiki.rglob("*.md")
     }
 
 
-def _restaurar_wiki(raiz, snapshot):
-    wiki = Path(raiz) / "wiki"
+def _restaurar_wiki(base, snapshot):
+    wiki = Path(base) / "wiki"
     atuais = {pagina.relative_to(wiki).as_posix() for pagina in wiki.rglob("*.md")}
     for relativo in sorted(atuais - set(snapshot)):
         (wiki / relativo).unlink()
@@ -636,12 +636,12 @@ def _erros_de_lint(resultado, source_id):
     return erros
 
 
-def _erros_lint(raiz, source_id, lint=None):
+def _erros_lint(base, source_id, lint=None):
     if lint is None:
         from caex.conhecimento.lint import revisar
 
         lint = revisar
-    return _erros_de_lint(_normalizar_lint(lint(raiz)), source_id)
+    return _erros_de_lint(_normalizar_lint(lint(base)), source_id)
 
 
 def _validar_proposta(dados):
@@ -772,7 +772,7 @@ def exigir_linha_nova_nas_substituicoes(operacoes, source_id):
 
 
 def aplicar_operacoes(
-    raiz,
+    base,
     operacoes,
     fontes_validas,
     *,
@@ -792,9 +792,9 @@ def aplicar_operacoes(
     if not isinstance(operacoes, list):
         raise ErroOperacao("'operacoes' precisa ser uma lista")
 
-    raiz = Path(raiz).resolve()
+    base = Path(base).resolve()
     if manifesto is None:
-        manifesto = carregar_manifesto(raiz)
+        manifesto = carregar_manifesto(base)
     mapa = {item["id"]: item for item in manifesto.get("fontes", [])}
     nomes = list(nomes or [])
     tipo_origem = (fonte or {}).get("tipo")
@@ -872,7 +872,7 @@ def aplicar_operacoes(
         if tipo == "criar_pagina":
             if autoridade_origem == "relato":
                 raise ErroOperacao("fonte relato não pode criar página")
-            caminho_relativo, alvo = _caminho_novo(raiz, operacao.get("caminho"))
+            caminho_relativo, alvo = _caminho_novo(base, operacao.get("caminho"))
             pasta = Path(caminho_relativo).parts[1]
             if operacao.get("tipo_pagina") != PASTAS_POR_TIPO_PAGINA[pasta]:
                 raise ErroOperacao(
@@ -945,7 +945,7 @@ def aplicar_operacoes(
                 f"{Path(pagina_ref).as_posix()} é escrito pelo código; "
                 "o modelo não edita"
             )
-        caminho = _caminho_da_pagina(raiz, pagina_ref)
+        caminho = _caminho_da_pagina(base, pagina_ref)
         linhas = carregar(caminho)
 
         if tipo == "adicionar_linha":
@@ -954,7 +954,7 @@ def aplicar_operacoes(
             nova_linha = _formatar_linha(texto)
             linha = operacao.get("linha")
             hash_referencia = operacao.get("hash")
-            relativo_pagina = caminho.relative_to(raiz).as_posix()
+            relativo_pagina = caminho.relative_to(base).as_posix()
             exigir_citacao = (
                 secao in SECOES_COM_CITACAO
                 or relativo_pagina == "wiki/glossario.md"
@@ -980,7 +980,7 @@ def aplicar_operacoes(
             marcar_alterada(caminho)
             aplicadas.append(
                 {
-                    "pagina": caminho.relative_to(raiz).as_posix(),
+                    "pagina": caminho.relative_to(base).as_posix(),
                     "texto": nova_linha,
                 }
             )
@@ -1071,7 +1071,7 @@ def aplicar_operacoes(
             marcar_alterada(caminho)
             aplicadas.append(
                 {
-                    "pagina": caminho.relative_to(raiz).as_posix(),
+                    "pagina": caminho.relative_to(base).as_posix(),
                     "texto": marca.strip(),
                     "linha": linha,
                     "conteudo": linhas[linha - 1],
@@ -1080,7 +1080,7 @@ def aplicar_operacoes(
             continue
 
         if tipo == "atualizar_resumo":
-            caminho_relativo = caminho.relative_to(raiz).as_posix()
+            caminho_relativo = caminho.relative_to(base).as_posix()
             if caminho_relativo not in paginas_com_marcar:
                 raise ErroOperacao(
                     "atualizar_resumo exige marcar_substituida válido para a mesma página"
@@ -1109,7 +1109,7 @@ def aplicar_operacoes(
     pendencias_novas.extend(contradicoes_validas)
 
     if pendencias_novas:
-        caminho_pendencias = raiz / "wiki/pendencias.md"
+        caminho_pendencias = base / "wiki/pendencias.md"
         if not caminho_pendencias.exists():
             raise ErroOperacao("wiki/pendencias.md ausente")
         linhas_pendencias = carregar(caminho_pendencias)
@@ -1130,7 +1130,7 @@ def aplicar_operacoes(
         marcar_alterada(caminho_pendencias)
 
     if novos_titulos:
-        caminho_indice = raiz / "wiki/index.md"
+        caminho_indice = base / "wiki/index.md"
         if not caminho_indice.exists():
             raise ErroOperacao("wiki/index.md ausente")
         linhas_indice = carregar(caminho_indice)
@@ -1143,7 +1143,7 @@ def aplicar_operacoes(
         marcar_alterada(caminho_indice)
 
     if aplicadas or pendencias_novas:
-        caminho_log = raiz / "wiki/log.md"
+        caminho_log = base / "wiki/log.md"
         if caminho_log.exists():
             linhas_log = carregar(caminho_log)
             _adicionar_log(
@@ -1171,14 +1171,14 @@ def aplicar_operacoes(
         "pendencias": [
             item["resultado"] for item in pendencias_novas if "resultado" in item
         ],
-        "novas_paginas": [alvo.relative_to(raiz).as_posix() for alvo in novas],
+        "novas_paginas": [alvo.relative_to(base).as_posix() for alvo in novas],
         "pendencias_contato": pendencias_contato,
     }
 
 
 def compilar(
     fonte,
-    raiz,
+    base,
     chamar_modelo,
     *,
     source_id=None,
@@ -1196,12 +1196,12 @@ def compilar(
     do Gemini encerra na hora com `motivo` `infra`, sem nova tentativa.
     """
     fonte = validar_fonte(fonte)
-    raiz = Path(raiz)
-    manifesto = carregar_manifesto(raiz)
+    base = Path(base)
+    manifesto = carregar_manifesto(base)
     existentes = set(item["id"] for item in manifesto.get("fontes", []))
     if source_id is None:
         source_id = gerar_source_id(fonte["tipo"], fonte["data"], existentes, fonte["texto"])
-    validos = fontes_validas_para_compilar(raiz, source_id)
+    validos = fontes_validas_para_compilar(base, source_id)
 
     erros_anteriores = []
     historico_erros = []
@@ -1213,7 +1213,7 @@ def compilar(
         prompt = montar_prompt_compilador(
             fonte,
             source_id,
-            montar_contexto_numerado(raiz),
+            montar_contexto_numerado(base),
             validos,
             erros_anteriores,
         )
@@ -1229,10 +1229,10 @@ def compilar(
             dados = _validar_proposta(_carregar_resposta(bruto))
             _validar_textos_gerados(dados, nomes)
             exigir_linha_nova_nas_substituicoes(dados["operacoes"], source_id)
-            snapshot = _snapshot_wiki(raiz)
+            snapshot = _snapshot_wiki(base)
             try:
                 resultado = aplicar_operacoes(
-                    raiz,
+                    base,
                     dados["operacoes"],
                     validos,
                     manifesto=manifesto,
@@ -1242,11 +1242,11 @@ def compilar(
                     nomes=nomes,
                     contradicoes=dados["contradicoes"],
                 )
-                erros_lint = _erros_lint(raiz, source_id, lint)
+                erros_lint = _erros_lint(base, source_id, lint)
                 if erros_lint:
                     raise ErroLint(erros_lint)
             except Exception:
-                _restaurar_wiki(raiz, snapshot)
+                _restaurar_wiki(base, snapshot)
                 raise
         except ErroPii as erro:
             motivo = "pii"

@@ -105,3 +105,42 @@ def fonte(**mudancas):
     }
     dados.update(mudancas)
     return dados
+
+
+# Módulos que usam o banco. A API foi dividida em vários arquivos, então
+# um banco falso precisa entrar em todos eles de uma vez.
+MODULOS_COM_BANCO = (
+    "caex.api.dependencias",
+    "caex.api.rotas.chat",
+    "caex.api.rotas.envio",
+    "caex.api.rotas.metricas",
+    "caex.ingestao.site.envio",
+    "caex.ingestao.site.manutencao",
+)
+
+
+def trocar_banco(falso):
+    """Troca `db` por `falso` em todos os módulos da API. Use como `with` ou com start()/stop()."""
+    import importlib
+    from contextlib import ExitStack
+    from unittest.mock import patch
+
+    class Troca:
+        def __init__(self):
+            self.pilha = None
+
+        def start(self):
+            self.pilha = ExitStack()
+            for nome in MODULOS_COM_BANCO:
+                self.pilha.enter_context(patch.object(importlib.import_module(nome), "db", falso))
+            return falso
+
+        def stop(self):
+            self.pilha.close()
+
+        __enter__ = start
+
+        def __exit__(self, *erro):
+            self.stop()
+
+    return Troca()

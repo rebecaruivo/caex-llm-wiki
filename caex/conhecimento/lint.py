@@ -30,26 +30,26 @@ def arquivo_de_perguntas(base):
     return proprio if proprio.exists() else caminhos.EVALS / "perguntas.json"
 
 
-def revisar(raiz, perguntas=None):
-    """Revisa a wiki em `raiz` e devolve páginas, testes, erros e avisos."""
-    raiz = Path(raiz)
-    wiki = raiz / "wiki"
+def revisar(base, perguntas=None):
+    """Revisa a wiki em `base` e devolve páginas, testes, erros e avisos."""
+    base = Path(base)
+    wiki = base / "wiki"
     erros, avisos = [], []
 
     def erro(pagina, problema, detalhe, acao, mensagem):
         erros.append(item("erro", pagina, problema, detalhe, acao, mensagem))
 
-    manifesto = json.loads((raiz / "fontes/manifest.json").read_text(encoding="utf-8"))
+    manifesto = json.loads((base / "fontes/manifest.json").read_text(encoding="utf-8"))
     fontes = {f["id"]: f for f in manifesto["fontes"]}
     for fonte in fontes.values():
-        if not (raiz / fonte["arquivo"]).exists():
+        if not (base / fonte["arquivo"]).exists():
             erro("fontes/manifest.json", "Arquivo de fonte ausente", fonte["arquivo"],
                  "Adicionar o arquivo ou corrigir o caminho no manifesto.", f"arquivo ausente {fonte['arquivo']}")
     paginas = sorted(wiki.rglob("*.md"))
     indice = (wiki / "index.md").read_text(encoding="utf-8")
 
     for pagina in paginas:
-        nome = pagina.relative_to(raiz).as_posix()
+        nome = pagina.relative_to(base).as_posix()
         texto = pagina.read_text(encoding="utf-8")
         relativo = pagina.relative_to(wiki).as_posix()
         if relativo != "index.md" and f"({relativo})" not in indice:
@@ -101,7 +101,7 @@ def revisar(raiz, perguntas=None):
                     erro(nome, "Item sem fonte", linha_item[:70],
                          "Adicionar a citação [fonte: ID] ou remover o item.", f"item sem fonte: {linha_item[:70]}")
 
-    perguntas = json.loads(Path(perguntas or arquivo_de_perguntas(raiz)).read_text(encoding="utf-8"))
+    perguntas = json.loads(Path(perguntas or arquivo_de_perguntas(base)).read_text(encoding="utf-8"))
     for pergunta in perguntas:
         for fonte in pergunta["fontes_esperadas"]:
             if fonte not in fontes:

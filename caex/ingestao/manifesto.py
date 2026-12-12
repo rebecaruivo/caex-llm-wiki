@@ -79,21 +79,21 @@ def validar_fonte(fonte):
     return {"tipo": tipo, "titulo": titulo, "data": data, "texto": texto}
 
 
-def carregar_manifesto(raiz):
-    """Lê o manifesto de fontes da raiz informada."""
-    return json.loads((Path(raiz) / "fontes/manifest.json").read_text(encoding="utf-8"))
+def carregar_manifesto(base):
+    """Lê o manifesto de fontes da base informada."""
+    return json.loads((Path(base) / "fontes/manifest.json").read_text(encoding="utf-8"))
 
 
-def ids_manifesto(raiz):
+def ids_manifesto(base):
     """Mapa id → registro de todas as fontes do manifesto."""
-    return {fonte["id"]: fonte for fonte in carregar_manifesto(raiz)["fontes"]}
+    return {fonte["id"]: fonte for fonte in carregar_manifesto(base)["fontes"]}
 
 
-def fontes_validas_para_compilar(raiz, source_id):
+def fontes_validas_para_compilar(base, source_id):
     """IDs que podem sustentar afirmações, mais o novo `source_id`."""
     validos = {
         fonte_id
-        for fonte_id, fonte in ids_manifesto(raiz).items()
+        for fonte_id, fonte in ids_manifesto(base).items()
         if fonte.get("uso") != "quarentena" and fonte.get("autoridade") != "nao-confiavel"
     }
     validos.add(source_id)
@@ -172,13 +172,13 @@ def entrada_manifesto(
     }
 
 
-def _ids_existentes(raiz, existentes: Iterable[str] | None = None) -> set[str]:
+def _ids_existentes(base, existentes: Iterable[str] | None = None) -> set[str]:
     """IDs já usados no manifesto e nos `existentes` informados.
 
     O contrato é uma coleção de `source_id` (texto). Formatos antigos com
     dicionários ou linhas de job continuam aceitos por compatibilidade.
     """
-    ids = {item["id"] for item in carregar_manifesto(raiz).get("fontes", [])}
+    ids = {item["id"] for item in carregar_manifesto(base).get("fontes", [])}
     for item in existentes or []:
         if isinstance(item, str):
             ids.add(item)
