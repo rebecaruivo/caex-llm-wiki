@@ -21,7 +21,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from caex.comum import caminhos  # noqa: E402
 
-from caex.ingestao import ingerir  # noqa: E402
+from caex.ingestao import compilador
+
+from caex.ingestao import config as config_ingestao
+
+from caex.ingestao import erros
+
+from caex.ingestao import gemini
 from caex.conhecimento.lint import revisar  # noqa: E402
 
 IGNORAR = shutil.ignore_patterns(
@@ -65,7 +71,7 @@ def executar(fonte, raiz, chamar_modelo):
     raiz = Path(raiz)
     with tempfile.TemporaryDirectory(prefix="caex-ingest-") as temporario:
         copia = copiar_repo(raiz, Path(temporario) / "repo")
-        resultado = ingerir.compilar(fonte, copia, chamar_modelo, source_id=None)
+        resultado = compilador.compilar(fonte, copia, chamar_modelo, source_id=None)
         lint = revisar(copia)
         diff = gerar_diff(raiz, copia)
 
@@ -109,7 +115,7 @@ def construir_parser():
         ),
     )
     parser.add_argument("--fonte", help="arquivo JSON com tipo, titulo, data e texto")
-    parser.add_argument("--tipo", choices=list(ingerir.TIPOS), help="tipo da fonte")
+    parser.add_argument("--tipo", choices=list(config_ingestao.TIPOS), help="tipo da fonte")
     parser.add_argument("--titulo", help="título do documento")
     parser.add_argument("--data", help="data do documento em AAAA-MM-DD")
     parser.add_argument("--texto", help="texto integral da fonte")
@@ -118,7 +124,7 @@ def construir_parser():
         "--wiki", default=str(caminhos.CONHECIMENTO), help="pasta com wiki/ e fontes/ (padrão: conhecimento/ deste repositório)"
     )
     parser.add_argument(
-        "--modelo", default=None, help=f"modelo Gemini (padrão: {ingerir.MODELO_INGEST})"
+        "--modelo", default=None, help=f"modelo Gemini (padrão: {config_ingestao.MODELO_INGEST})"
     )
     return parser
 
@@ -133,12 +139,12 @@ def main(argv=None, chamar_modelo=None):
         carregar_env()
 
         def chamar_modelo(prompt):
-            return ingerir.chamar_gemini_json(prompt, modelo=argumentos.modelo)
+            return gemini.chamar_gemini_json(prompt, modelo=argumentos.modelo)
 
     try:
         fonte = _ler_fonte(argumentos)
         return executar(fonte, argumentos.wiki, chamar_modelo)
-    except ingerir.ErroCompilacao as erro:
+    except erros.ErroCompilacao as erro:
         if erro.motivo == "lint":
             print(f"ERRO: lint com {len(erro.erros)} erros", file=sys.stderr)
             for mensagem in erro.erros:
@@ -148,7 +154,7 @@ def main(argv=None, chamar_modelo=None):
         for mensagem in erro.erros:
             print(f"  ERRO {mensagem}", file=sys.stderr)
         return 2
-    except (ingerir.ErroFonte, ingerir.ErroOperacao, ingerir.ErroResposta, ingerir.ErroApi) as erro:
+    except (erros.ErroFonte, erros.ErroOperacao, erros.ErroResposta, erros.ErroApi) as erro:
         print(f"ERRO: {erro}", file=sys.stderr)
         return 2
     except (OSError, ValueError, json.JSONDecodeError) as erro:

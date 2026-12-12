@@ -19,7 +19,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from caex.comum import caminhos  # noqa: E402
 
 from caex.ingestao import config as config_ingestao  # noqa: E402
 from caex.banco import db  # noqa: E402

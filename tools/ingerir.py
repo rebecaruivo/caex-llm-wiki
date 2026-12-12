@@ -25,7 +25,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from caex.comum import caminhos  # noqa: E402
 
 from caex.banco import db  # noqa: E402
-from caex.ingestao import ingerir  # noqa: E402
+from caex.ingestao import config as config_ingestao
+from caex.ingestao import erros
+from caex.ingestao import gemini
+from caex.ingestao import manifesto
+from caex.ingestao import privacidade
+from caex.ingestao.site import publicacao
 from caex.ingestao.site import notificacoes  # noqa: E402
 from caex.comum import tempo  # noqa: E402
 
@@ -67,18 +72,18 @@ def _duplicata_proxima(db_mod, fonte, source_id, raiz):
                 fonte["tipo"],
                 fonte["data"],
                 fonte["titulo"],
-                ingerir.hash_conteudo(fonte["texto"]),
+                manifesto.hash_conteudo(fonte["texto"]),
             )
         except Exception:  # noqa: BLE001 - sinal secundário não bloqueia
             jobs = []
     try:
-        manifesto = ingerir.carregar_manifesto(raiz)
+        registrados = manifesto.carregar_manifesto(raiz)
     except (OSError, ValueError, KeyError):
-        manifesto = None
-    return ingerir.detectar_duplicata_proxima(
+        registrados = None
+    return manifesto.detectar_duplicata_proxima(
         fonte,
         source_id=source_id,
-        manifesto=manifesto,
+        manifesto=registrados,
         jobs=jobs,
     )
 
@@ -101,8 +106,8 @@ def erros_seguros(erros, nomes=None):
     """
     limpos = []
     for erro in list(erros or [])[:LIMITE_ERROS]:
-        texto = ingerir.substituir_nomes(str(erro), list(nomes or []))
-        for rotulo, padrao in ingerir.PII_REGEX.items():
+        texto = privacidade.substituir_nomes(str(erro), list(nomes or []))
+        for rotulo, padrao in config_ingestao.PII_REGEX.items():
             texto = re.sub(padrao, f"[{rotulo} removido]", texto)
         if len(texto) > LIMITE_CARACTERES_ERRO:
             texto = texto[: LIMITE_CARACTERES_ERRO - 1] + "…"
@@ -239,7 +244,7 @@ def _executar_job(
         db_mod.liberar_lock_fila(job_id)
         return {"status": "expirado", "source_id": job.get("source_id")}
 
-    triagem = ingerir.triar(
+    triagem = privacidade.triar(
         job.get("titulo") or "",
         texto,
         chamar_classificador,
@@ -292,7 +297,7 @@ def _executar_job(
     }
     possivel_duplicata = _duplicata_proxima(db_mod, fonte, job["source_id"], raiz)
     try:
-        resultado = ingerir.publicar(
+        resultado = publicacao.publicar(
             fonte,
             raiz,
             chamar_compilador,
@@ -306,10 +311,10 @@ def _executar_job(
             gh=gh,
             possivel_duplicata=possivel_duplicata,
         )
-    except ingerir.ErroFonte as erro:
+    except erros.ErroFonte as erro:
         motivo = "pii" if "PII" in str(erro) else "schema"
         return _falhar_job(db_mod, job, job_id, motivo, iso_agora, notificar)
-    except (ingerir.ErroOperacao, OSError):
+    except (erros.ErroOperacao, OSError):
         return _falhar_job(db_mod, job, job_id, "infra", iso_agora, notificar)
     status = resultado["status"]
     paginas = _paginas(resultado)
@@ -347,10 +352,10 @@ def _executar_job(
         "atualizado_em": iso_agora,
         "fechado_em": iso_agora,
     }
-    erros = erros_seguros(resultado.get("erros"), triagem["nomes"])
+    erros_limpos = erros_seguros(resultado.get("erros"), triagem["nomes"])
     detalhe = {"motivo": resultado.get("motivo")} if resultado.get("motivo") else {}
-    if erros:
-        detalhe["erros"] = erros
+    if erros_limpos:
+        detalhe["erros"] = erros_limpos
     _atualizar(db_mod, job_id, campos, evento=status, detalhe=detalhe)
     if job.get("hash_conteudo"):
         db_mod.guardar_hash_ingest(job["hash_conteudo"], job["source_id"], status)
@@ -362,7 +367,7 @@ def _executar_job(
         "status": status,
         "source_id": job.get("source_id"),
         "motivo": resultado.get("motivo"),
-        "erros": erros,
+        "erros": erros_limpos,
     }
 
 
@@ -402,13 +407,13 @@ def executar(
     gh=None,
 ):
     """Executa a triagem e a publicação; devolve um dicionário de resultado."""
-    triagem = ingerir.triar(
+    triagem = privacidade.triar(
         fonte["titulo"],
         fonte["texto"],
         chamar_classificador,
         liberado_pela_gestao=liberado_pela_gestao,
     )
-    resultado = ingerir.publicar(
+    resultado = publicacao.publicar(
         fonte,
         raiz,
         chamar_compilador,
@@ -452,14 +457,14 @@ def _modelos_padrao(modelo):
     carregar_env()
 
     def chamar_classificador(prompt):
-        return ingerir.chamar_gemini_json(
+        return gemini.chamar_gemini_json(
             prompt,
             modelo=modelo,
-            response_schema=ingerir.ESQUEMA_CLASSIFICADOR,
+            response_schema=privacidade.ESQUEMA_CLASSIFICADOR,
         )
 
     def chamar_compilador(prompt):
-        return ingerir.chamar_gemini_json(prompt, modelo=modelo)
+        return gemini.chamar_gemini_json(prompt, modelo=modelo)
 
     return chamar_classificador, chamar_compilador
 
@@ -475,7 +480,7 @@ def construir_parser():
     parser.add_argument("job_id", nargs="?", help="UUID do job, no modo worker")
     parser.add_argument("--job-id", dest="job_id_flag", help="UUID do job, no modo worker")
     parser.add_argument("--fonte", help="arquivo JSON com tipo, titulo, data e texto")
-    parser.add_argument("--tipo", choices=list(ingerir.TIPOS), help="tipo da fonte")
+    parser.add_argument("--tipo", choices=list(config_ingestao.TIPOS), help="tipo da fonte")
     parser.add_argument("--titulo", help="título do documento")
     parser.add_argument("--data", help="data do documento em AAAA-MM-DD")
     parser.add_argument("--texto", help="texto integral da fonte")
@@ -497,7 +502,7 @@ def construir_parser():
         help="source_id já usado por job ou manifesto, para colisão",
     )
     parser.add_argument(
-        "--modelo", default=None, help=f"modelo Gemini (padrão: {ingerir.MODELO_INGEST})"
+        "--modelo", default=None, help=f"modelo Gemini (padrão: {config_ingestao.MODELO_INGEST})"
     )
     return parser
 
@@ -555,10 +560,10 @@ def main(
             **efeitos,
         )
     except (
-        ingerir.ErroFonte,
-        ingerir.ErroOperacao,
-        ingerir.ErroResposta,
-        ingerir.ErroApi,
+        erros.ErroFonte,
+        erros.ErroOperacao,
+        erros.ErroResposta,
+        erros.ErroApi,
         OSError,
         ValueError,
         json.JSONDecodeError,

@@ -3,9 +3,9 @@
 import json
 import unittest
 
-from caex.ingestao import ingerir
+from caex.ingestao import erros
 
-
+from caex.ingestao import gemini
 class AdaptadorJsonTest(unittest.TestCase):
     def test_exige_modo_json_e_response_schema(self):
         capturado = {}
@@ -16,7 +16,7 @@ class AdaptadorJsonTest(unittest.TestCase):
             capturado["corpo"] = corpo
             return {"candidates": [{"content": {"parts": [{"text": '{"operacoes": []}'}]}}]}
 
-        texto = ingerir.chamar_gemini_json(
+        texto = gemini.chamar_gemini_json(
             "prompt", modelo="modelo-teste", chave="chave-teste", transporte=transporte
         )
 
@@ -31,12 +31,12 @@ class AdaptadorJsonTest(unittest.TestCase):
         def transporte(url, cabecalhos, corpo):
             return json.dumps({"candidates": [{"content": {"parts": [{"text": '{"ok": true}'}]}}]})
 
-        texto = ingerir.chamar_gemini_json("p", modelo="m", chave="k", transporte=transporte)
+        texto = gemini.chamar_gemini_json("p", modelo="m", chave="k", transporte=transporte)
         self.assertEqual(texto, '{"ok": true}')
 
     def test_sem_chave_vira_erro_claro(self):
-        with self.assertRaises(ingerir.ErroApi):
-            ingerir.chamar_gemini_json("p", modelo="m", chave="", transporte=lambda *a: {})
+        with self.assertRaises(erros.ErroApi):
+            gemini.chamar_gemini_json("p", modelo="m", chave="", transporte=lambda *a: {})
 
 
 if __name__ == "__main__":
@@ -82,7 +82,7 @@ class LimiteDeUsoTest(unittest.TestCase):
                 raise _erro_429(_corpo_429("GenerateRequestsPerMinutePerProjectPerModel-FreeTier", "40s"))
             return RESPOSTA_OK
 
-        texto = ingerir.chamar_gemini_json(
+        texto = gemini.chamar_gemini_json(
             "p", modelo="m", chave="k", transporte=transporte, dormir=esperas.append
         )
         self.assertEqual(texto, '{"ok": true}')
@@ -96,8 +96,8 @@ class LimiteDeUsoTest(unittest.TestCase):
             chamadas.append(1)
             raise _erro_429(_corpo_429("GenerateRequestsPerDayPerProjectPerModel-FreeTier", "30s"))
 
-        with self.assertRaises(ingerir.ErroApi) as contexto:
-            ingerir.chamar_gemini_json(
+        with self.assertRaises(erros.ErroApi) as contexto:
+            gemini.chamar_gemini_json(
                 "p", modelo="modelo-x", chave="k", transporte=transporte, dormir=lambda s: self.fail("não deveria esperar")
             )
         erro = contexto.exception
@@ -111,8 +111,8 @@ class LimiteDeUsoTest(unittest.TestCase):
         def transporte(url, cabecalhos, corpo):
             raise _erro_429(_corpo_429("GenerateRequestsPerMinutePerProjectPerModel-FreeTier", "600s"))
 
-        with self.assertRaises(ingerir.ErroApi) as contexto:
-            ingerir.chamar_gemini_json(
+        with self.assertRaises(erros.ErroApi) as contexto:
+            gemini.chamar_gemini_json(
                 "p", modelo="m", chave="k", transporte=transporte, dormir=lambda s: self.fail("não deveria esperar")
             )
         self.assertFalse(contexto.exception.diaria)
@@ -131,5 +131,5 @@ class LimiteDeUsoTest(unittest.TestCase):
                 raise urllib.error.HTTPError("u", 503, "x", email.message.Message(), io.BytesIO(b"<html>"))
             return RESPOSTA_OK
 
-        ingerir.chamar_gemini_json("p", modelo="m", chave="k", transporte=transporte, dormir=esperas.append)
+        gemini.chamar_gemini_json("p", modelo="m", chave="k", transporte=transporte, dormir=esperas.append)
         self.assertEqual(esperas, [16])

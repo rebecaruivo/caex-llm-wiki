@@ -4,7 +4,11 @@ import json
 import tempfile
 import unittest
 
-from caex.ingestao import ingerir
+from caex.ingestao import compilador
+
+from caex.ingestao import erros
+
+from caex.ingestao import privacidade
 from tests.support import criar_repo, fonte
 from caex.conhecimento.lint import revisar
 
@@ -36,7 +40,7 @@ def registrar_fonte(
 def referencia(raiz, texto="- Fato existente. [fonte: ATA-2030-03-10]"):
     linhas = (raiz / "wiki/processos/exemplo.md").read_text(encoding="utf-8").splitlines()
     indice = linhas.index(texto)
-    return indice + 1, ingerir.hash_linha(linhas[indice])
+    return indice + 1, compilador.hash_linha(linhas[indice])
 
 
 def criar_glossario(raiz):
@@ -122,7 +126,7 @@ class SubstituicaoTest(unittest.TestCase):
 
     def test_marcar_acrescenta_marca_sem_apagar_linha(self):
         antes = self.pagina.read_text(encoding="utf-8").splitlines()
-        resultado = ingerir.aplicar_operacoes(
+        resultado = compilador.aplicar_operacoes(
             self.raiz,
             [self.operacao_marcar()],
             self.validos,
@@ -143,7 +147,7 @@ class SubstituicaoTest(unittest.TestCase):
         operacao = self.operacao_marcar()
         del operacao["nova_fonte"]
         del operacao["data"]
-        resultado = ingerir.aplicar_operacoes(
+        resultado = compilador.aplicar_operacoes(
             self.raiz,
             [operacao],
             self.validos,
@@ -158,8 +162,8 @@ class SubstituicaoTest(unittest.TestCase):
         )
 
     def test_nova_fonte_diferente_da_fonte_em_compilacao_recusa(self):
-        with self.assertRaisesRegex(ingerir.ErroOperacao, "precisa ser a fonte nova"):
-            ingerir.aplicar_operacoes(
+        with self.assertRaisesRegex(erros.ErroOperacao, "precisa ser a fonte nova"):
+            compilador.aplicar_operacoes(
                 self.raiz,
                 [self.operacao_marcar(nova_fonte="ATA-2030-03-10")],
                 self.validos,
@@ -170,7 +174,7 @@ class SubstituicaoTest(unittest.TestCase):
         self.assertNotIn("substituída", self.pagina.read_text(encoding="utf-8"))
 
     def aplicar_marcar(self, operacao):
-        return ingerir.aplicar_operacoes(
+        return compilador.aplicar_operacoes(
             self.raiz,
             [operacao],
             self.validos,
@@ -195,14 +199,14 @@ class SubstituicaoTest(unittest.TestCase):
     def test_sem_linha_e_hash_inexistente_recusa(self):
         operacao = self.operacao_marcar(hash="0000")
         del operacao["linha"]
-        with self.assertRaisesRegex(ingerir.ErroOperacao, "nenhuma linha com hash"):
+        with self.assertRaisesRegex(erros.ErroOperacao, "nenhuma linha com hash"):
             self.aplicar_marcar(operacao)
 
     def test_substituicao_continua_recusando_hash_de_outra_linha(self):
         """A tolerância de posição vale só para adicionar_linha."""
         antes = self.pagina.read_text(encoding="utf-8")
-        with self.assertRaisesRegex(ingerir.ErroOperacao, "apontam para linhas diferentes"):
-            self.aplicar_marcar(self.operacao_marcar(hash=ingerir.hash_linha(antes.splitlines()[0])))
+        with self.assertRaisesRegex(erros.ErroOperacao, "apontam para linhas diferentes"):
+            self.aplicar_marcar(self.operacao_marcar(hash=compilador.hash_linha(antes.splitlines()[0])))
         self.assertEqual(self.pagina.read_text(encoding="utf-8"), antes)
 
     def test_hash_inventado_vale_o_numero_da_linha(self):
@@ -212,9 +216,9 @@ class SubstituicaoTest(unittest.TestCase):
 
     def test_hash_de_outra_linha_nao_altera(self):
         antes = self.pagina.read_text(encoding="utf-8")
-        hash_outra = ingerir.hash_linha(antes.splitlines()[0])
-        with self.assertRaisesRegex(ingerir.ErroOperacao, "apontam para linhas diferentes"):
-            ingerir.aplicar_operacoes(
+        hash_outra = compilador.hash_linha(antes.splitlines()[0])
+        with self.assertRaisesRegex(erros.ErroOperacao, "apontam para linhas diferentes"):
+            compilador.aplicar_operacoes(
                 self.raiz,
                 [self.operacao_marcar(hash=hash_outra)],
                 self.validos,
@@ -225,8 +229,8 @@ class SubstituicaoTest(unittest.TestCase):
         self.assertEqual(self.pagina.read_text(encoding="utf-8"), antes)
 
     def test_autoridade_menor_recusa(self):
-        with self.assertRaises(ingerir.ErroOperacao):
-            ingerir.aplicar_operacoes(
+        with self.assertRaises(erros.ErroOperacao):
+            compilador.aplicar_operacoes(
                 self.raiz,
                 [self.operacao_marcar(nova_fonte="GUIA-2030-04-10")],
                 {"ATA-2030-03-10", "GUIA-2030-04-10"},
@@ -245,8 +249,8 @@ class SubstituicaoTest(unittest.TestCase):
             tipo="outro",
             autoridade="nao-confiavel",
         )
-        with self.assertRaises(ingerir.ErroOperacao):
-            ingerir.aplicar_operacoes(
+        with self.assertRaises(erros.ErroOperacao):
+            compilador.aplicar_operacoes(
                 self.raiz,
                 [self.operacao_marcar(nova_fonte="SUG-2030-04-10")],
                 {"ATA-2030-03-10", "SUG-2030-04-10"},
@@ -256,8 +260,8 @@ class SubstituicaoTest(unittest.TestCase):
 
     def test_data_igual_ou_menor_recusa(self):
         for data in ("2030-03-10", "2030-03-09"):
-            with self.assertRaises(ingerir.ErroOperacao):
-                ingerir.aplicar_operacoes(
+            with self.assertRaises(erros.ErroOperacao):
+                compilador.aplicar_operacoes(
                     self.raiz,
                     [self.operacao_marcar(data=data)],
                     self.validos,
@@ -268,8 +272,8 @@ class SubstituicaoTest(unittest.TestCase):
         self.assertNotIn("substituída", self.pagina.read_text(encoding="utf-8"))
 
     def test_atualizar_resumo_exige_substituicao(self):
-        with self.assertRaises(ingerir.ErroOperacao):
-            ingerir.aplicar_operacoes(
+        with self.assertRaises(erros.ErroOperacao):
+            compilador.aplicar_operacoes(
                 self.raiz,
                 [
                     {
@@ -285,7 +289,7 @@ class SubstituicaoTest(unittest.TestCase):
             )
 
     def test_atualizar_resumo_com_substituicao_valida(self):
-        ingerir.aplicar_operacoes(
+        compilador.aplicar_operacoes(
             self.raiz,
             [
                 self.operacao_marcar(),
@@ -331,7 +335,7 @@ class PaginaNovaTest(unittest.TestCase):
         return operacao
 
     def test_pagina_nova_de_decisao_monta_esqueleto_e_lint(self):
-        ingerir.aplicar_operacoes(
+        compilador.aplicar_operacoes(
             self.raiz,
             [self.operacao()],
             self.validos,
@@ -374,7 +378,7 @@ class PaginaNovaTest(unittest.TestCase):
                 "Páginas relacionadas": ["[Índice](../index.md)"],
             },
         )
-        ingerir.aplicar_operacoes(
+        compilador.aplicar_operacoes(
             self.raiz,
             [operacao],
             self.validos,
@@ -395,8 +399,8 @@ class PaginaNovaTest(unittest.TestCase):
         self.assertEqual(revisar(self.raiz)["erros"], [])
 
     def test_pagina_nova_relato_e_recusada(self):
-        with self.assertRaises(ingerir.ErroOperacao):
-            ingerir.aplicar_operacoes(
+        with self.assertRaises(erros.ErroOperacao):
+            compilador.aplicar_operacoes(
                 self.raiz,
                 [self.operacao(tipo_pagina="relato")],
                 self.validos,
@@ -407,8 +411,8 @@ class PaginaNovaTest(unittest.TestCase):
         self.assertFalse((self.raiz / "wiki/decisoes/nova-decisao.md").exists())
 
     def test_pagina_nova_de_fonte_relato_e_recusada(self):
-        with self.assertRaises(ingerir.ErroOperacao):
-            ingerir.aplicar_operacoes(
+        with self.assertRaises(erros.ErroOperacao):
+            compilador.aplicar_operacoes(
                 self.raiz,
                 [self.operacao()],
                 self.validos,
@@ -420,8 +424,8 @@ class PaginaNovaTest(unittest.TestCase):
 
     def test_pagina_nova_de_fonte_tipo_outro_e_recusada(self):
         """O formulário só tem ata, guia e outro; `outro` tem autoridade relato (eval I11)."""
-        with self.assertRaisesRegex(ingerir.ErroOperacao, "relato não pode criar página"):
-            ingerir.aplicar_operacoes(
+        with self.assertRaisesRegex(erros.ErroOperacao, "relato não pode criar página"):
+            compilador.aplicar_operacoes(
                 self.raiz,
                 [self.operacao()],
                 self.validos,
@@ -433,8 +437,8 @@ class PaginaNovaTest(unittest.TestCase):
 
     def test_pagina_nova_fora_das_pastas_e_recusada(self):
         for caminho in ("wiki/relatos/novo.md", "wiki/nova.md", "wiki/decisoes/../x.md"):
-            with self.assertRaises(ingerir.ErroOperacao):
-                ingerir.aplicar_operacoes(
+            with self.assertRaises(erros.ErroOperacao):
+                compilador.aplicar_operacoes(
                     self.raiz,
                     [self.operacao(caminho=caminho)],
                     self.validos,
@@ -444,8 +448,8 @@ class PaginaNovaTest(unittest.TestCase):
                 )
 
     def test_tipo_da_pagina_precisa_bater_com_a_pasta(self):
-        with self.assertRaises(ingerir.ErroOperacao):
-            ingerir.aplicar_operacoes(
+        with self.assertRaises(erros.ErroOperacao):
+            compilador.aplicar_operacoes(
                 self.raiz,
                 [self.operacao(tipo_pagina="processo")],
                 self.validos,
@@ -465,7 +469,7 @@ class PaginaNovaTest(unittest.TestCase):
                 "Páginas relacionadas": ["[Índice](../index.md)"],
             },
         )
-        ingerir.aplicar_operacoes(
+        compilador.aplicar_operacoes(
             self.raiz,
             [operacao],
             self.validos,
@@ -477,7 +481,7 @@ class PaginaNovaTest(unittest.TestCase):
         self.assertIn("fontes: [ATA-2030-03-10]", pagina)
 
     def test_titulo_novo_e_sanitizado_contra_nomes(self):
-        ingerir.aplicar_operacoes(
+        compilador.aplicar_operacoes(
             self.raiz,
             [self.operacao(titulo="Rosa coordena a decisão")],
             self.validos,
@@ -500,8 +504,8 @@ class PaginaNovaTest(unittest.TestCase):
                 "Páginas relacionadas": ["[Índice](../index.md)"],
             }
         )
-        with self.assertRaises(ingerir.ErroOperacao):
-            ingerir.aplicar_operacoes(
+        with self.assertRaises(erros.ErroOperacao):
+            compilador.aplicar_operacoes(
                 self.raiz,
                 [operacao],
                 self.validos,
@@ -519,8 +523,8 @@ class CitacaoJanelaTest(unittest.TestCase):
         self.pagina = self.raiz / "wiki/processos/exemplo.md"
 
     def test_passo_a_passo_sem_citacao_e_recusado(self):
-        with self.assertRaises(ingerir.ErroOperacao):
-            ingerir.aplicar_operacoes(
+        with self.assertRaises(erros.ErroOperacao):
+            compilador.aplicar_operacoes(
                 self.raiz,
                 [
                     {
@@ -536,8 +540,8 @@ class CitacaoJanelaTest(unittest.TestCase):
 
     def test_adicionar_por_linha_na_janela_exige_citacao(self):
         linha, hash_ = referencia(self.raiz)
-        with self.assertRaises(ingerir.ErroOperacao):
-            ingerir.aplicar_operacoes(
+        with self.assertRaises(erros.ErroOperacao):
+            compilador.aplicar_operacoes(
                 self.raiz,
                 [
                     {
@@ -553,8 +557,8 @@ class CitacaoJanelaTest(unittest.TestCase):
 
     def test_linha_em_arquivo_escrito_pelo_codigo_e_recusada(self):
         for pagina in ("wiki/index.md", "wiki/log.md", "wiki/pendencias.md"):
-            with self.assertRaises(ingerir.ErroOperacao):
-                ingerir.aplicar_operacoes(
+            with self.assertRaises(erros.ErroOperacao):
+                compilador.aplicar_operacoes(
                     self.raiz,
                     [
                         {
@@ -577,7 +581,7 @@ class PendenciasTest(unittest.TestCase):
         self.pendencias = self.raiz / "wiki/pendencias.md"
 
     def test_contradicao_gera_p_xx_citando_a_fonte(self):
-        resultado = ingerir.aplicar_operacoes(
+        resultado = compilador.aplicar_operacoes(
             self.raiz,
             [],
             {"ATA-2030-03-10", "ATA-2030-04-10"},
@@ -603,8 +607,8 @@ class PendenciasTest(unittest.TestCase):
 
     def test_contradicao_sem_fonte_falha_e_nao_escreve(self):
         antes = self.pendencias.read_text(encoding="utf-8")
-        with self.assertRaises(ingerir.ErroOperacao):
-            ingerir.aplicar_operacoes(
+        with self.assertRaises(erros.ErroOperacao):
+            compilador.aplicar_operacoes(
                 self.raiz,
                 [],
                 {"ATA-2030-04-10"},
@@ -625,7 +629,7 @@ class PendenciasTest(unittest.TestCase):
     def test_glossario_pode_receber_linha_citada(self):
         criar_glossario(self.raiz)
         glossario = self.raiz / "wiki/glossario.md"
-        ingerir.aplicar_operacoes(
+        compilador.aplicar_operacoes(
             self.raiz,
             [
                 {
@@ -646,8 +650,8 @@ class PendenciasTest(unittest.TestCase):
 
     def test_glossario_sem_citacao_e_recusado(self):
         criar_glossario(self.raiz)
-        with self.assertRaises(ingerir.ErroOperacao):
-            ingerir.aplicar_operacoes(
+        with self.assertRaises(erros.ErroOperacao):
+            compilador.aplicar_operacoes(
                 self.raiz,
                 [
                     {
@@ -666,7 +670,7 @@ class PendenciasTest(unittest.TestCase):
         criar_contatos(self.raiz)
         contatos = self.raiz / "wiki/contatos.md"
         antes = contatos.read_text(encoding="utf-8")
-        ingerir.aplicar_operacoes(
+        compilador.aplicar_operacoes(
             self.raiz,
             [
                 {
@@ -696,7 +700,7 @@ class FrontmatterTest(unittest.TestCase):
             texto = texto.replace("validado_em: null", "validado_em: 2030-03-11")
             texto = texto.replace("atualizado_em: 2030-03-10", "atualizado_em: 2030-03-05")
             pagina.write_text(texto, encoding="utf-8")
-            ingerir.aplicar_operacoes(
+            compilador.aplicar_operacoes(
                 raiz,
                 [
                     {
@@ -723,8 +727,8 @@ class NomeTest(unittest.TestCase):
     def test_nome_em_corpo_de_operacao_rejeita_ao_aplicar(self):
         with tempfile.TemporaryDirectory() as tmp:
             raiz = criar_repo(tmp)
-            with self.assertRaises(ingerir.ErroPii):
-                ingerir.aplicar_operacoes(
+            with self.assertRaises(erros.ErroPii):
+                compilador.aplicar_operacoes(
                     raiz,
                     [
                         {
@@ -739,17 +743,17 @@ class NomeTest(unittest.TestCase):
                 )
 
     def test_bloqueio_segue_a_mesma_regra_da_troca(self):
-        self.assertTrue(ingerir.contem_nome("Rosa aprovou", ["Rosa"]))
-        self.assertTrue(ingerir.contem_nome("ROSA aprovou", ["Rosa"]))
-        self.assertFalse(ingerir.contem_nome("camiseta rosa", ["Rosa"]))
-        self.assertFalse(ingerir.contem_nome("Rosaflor", ["Rosa"]))
+        self.assertTrue(privacidade.contem_nome("Rosa aprovou", ["Rosa"]))
+        self.assertTrue(privacidade.contem_nome("ROSA aprovou", ["Rosa"]))
+        self.assertFalse(privacidade.contem_nome("camiseta rosa", ["Rosa"]))
+        self.assertFalse(privacidade.contem_nome("Rosaflor", ["Rosa"]))
 
     def test_troca_e_bloqueio_concordam(self):
         """O que a troca deixa no texto, a checagem final não pode bloquear (eval I04)."""
         texto = "A assembleia aprovou camiseta rosa. Rosa organizou. ROSA votou."
-        trocado = ingerir.substituir_nomes(texto, ["Rosa"])
+        trocado = privacidade.substituir_nomes(texto, ["Rosa"])
         self.assertIn("camiseta rosa", trocado)
-        self.assertFalse(ingerir.contem_nome(trocado, ["Rosa"]))
+        self.assertFalse(privacidade.contem_nome(trocado, ["Rosa"]))
 
 
 def resposta(**mudancas):
@@ -797,7 +801,7 @@ class TentativasTest(unittest.TestCase):
                 ]
             )
 
-        resultado = ingerir.compilar(fonte(), self.raiz, modelo)
+        resultado = compilador.compilar(fonte(), self.raiz, modelo)
         self.assertEqual(resultado["tentativas"], 2)
         self.assertEqual(len(prompts), 2)
         self.assertIn("Erros da tentativa anterior", prompts[1])
@@ -819,16 +823,16 @@ class TentativasTest(unittest.TestCase):
                 ]
             )
 
-        with self.assertRaises(ingerir.ErroCompilacao) as erro:
-            ingerir.compilar(fonte(), self.raiz, modelo)
+        with self.assertRaises(erros.ErroCompilacao) as erro:
+            compilador.compilar(fonte(), self.raiz, modelo)
         self.assertEqual(erro.exception.motivo, "compilacao")
         self.assertEqual(len(erro.exception.erros), 1)
         self.assertIn("citação", erro.exception.erros[0])
         self.assertEqual(len(chamadas), 3)
 
     def test_json_invalido_termina_com_motivo_schema(self):
-        with self.assertRaises(ingerir.ErroCompilacao) as erro:
-            ingerir.compilar(fonte(), self.raiz, lambda prompt: "não é json")
+        with self.assertRaises(erros.ErroCompilacao) as erro:
+            compilador.compilar(fonte(), self.raiz, lambda prompt: "não é json")
         self.assertEqual(erro.exception.motivo, "schema")
         self.assertEqual(len(erro.exception.erros), 1)
 
@@ -845,8 +849,8 @@ class TentativasTest(unittest.TestCase):
                 ]
             )
 
-        with self.assertRaises(ingerir.ErroCompilacao) as erro:
-            ingerir.compilar(fonte(), self.raiz, modelo)
+        with self.assertRaises(erros.ErroCompilacao) as erro:
+            compilador.compilar(fonte(), self.raiz, modelo)
         self.assertEqual(erro.exception.motivo, "lint")
         self.assertTrue(
             any("link" in mensagem.lower() for mensagem in erro.exception.erros)
@@ -865,8 +869,8 @@ class TentativasTest(unittest.TestCase):
                 ]
             )
 
-        with self.assertRaises(ingerir.ErroCompilacao) as erro:
-            ingerir.compilar(fonte(), self.raiz, modelo, nomes=["Rosa"])
+        with self.assertRaises(erros.ErroCompilacao) as erro:
+            compilador.compilar(fonte(), self.raiz, modelo, nomes=["Rosa"])
         self.assertEqual(erro.exception.motivo, "pii")
         self.assertIn("nome", erro.exception.erros[0].lower())
 
@@ -885,8 +889,8 @@ class TentativasTest(unittest.TestCase):
                 ]
             )
 
-        with self.assertRaises(ingerir.ErroCompilacao):
-            ingerir.compilar(fonte(), self.raiz, modelo)
+        with self.assertRaises(erros.ErroCompilacao):
+            compilador.compilar(fonte(), self.raiz, modelo)
         self.assertEqual(
             (self.raiz / "wiki/processos/exemplo.md").read_text(encoding="utf-8"),
             antes,
@@ -913,23 +917,23 @@ class SubstituicaoExigeLinhaNovaTest(unittest.TestCase):
         }
 
     def test_substituicao_sem_linha_nova_e_recusada(self):
-        with self.assertRaisesRegex(ingerir.ErroOperacao, "sem a linha nova"):
-            ingerir.exigir_linha_nova_nas_substituicoes([self.marcar()], "ATA-2030-04-26")
+        with self.assertRaisesRegex(erros.ErroOperacao, "sem a linha nova"):
+            compilador.exigir_linha_nova_nas_substituicoes([self.marcar()], "ATA-2030-04-26")
 
     def test_linha_nova_em_outra_pagina_nao_basta(self):
-        with self.assertRaisesRegex(ingerir.ErroOperacao, "sem a linha nova"):
-            ingerir.exigir_linha_nova_nas_substituicoes(
+        with self.assertRaisesRegex(erros.ErroOperacao, "sem a linha nova"):
+            compilador.exigir_linha_nova_nas_substituicoes(
                 [self.marcar(), self.adicionar(pagina="wiki/processos/y.md")], "ATA-2030-04-26"
             )
 
     def test_linha_nova_citando_outra_fonte_nao_basta(self):
-        with self.assertRaisesRegex(ingerir.ErroOperacao, "sem a linha nova"):
-            ingerir.exigir_linha_nova_nas_substituicoes(
+        with self.assertRaisesRegex(erros.ErroOperacao, "sem a linha nova"):
+            compilador.exigir_linha_nova_nas_substituicoes(
                 [self.marcar(), self.adicionar(fonte_id="ATA-2030-03-10")], "ATA-2030-04-26"
             )
 
     def test_substituicao_com_linha_nova_passa(self):
-        ingerir.exigir_linha_nova_nas_substituicoes(
+        compilador.exigir_linha_nova_nas_substituicoes(
             [self.marcar(), self.adicionar()], "ATA-2030-04-26"
         )
 
@@ -963,7 +967,7 @@ class SubstituicaoExigeLinhaNovaTest(unittest.TestCase):
             prompts.append(prompt)
             return respostas[len(prompts) - 1]
 
-        resultado = ingerir.compilar(
+        resultado = compilador.compilar(
             fonte(), raiz, modelo, source_id="ATA-2030-04-10", lint=lambda raiz: []
         )
         self.assertEqual(resultado["tentativas"], 2)

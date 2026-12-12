@@ -18,8 +18,9 @@ from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
 
-from caex.ingestao import ingerir
+from caex.ingestao import compilador
 
+from caex.ingestao import privacidade
 LIMITE_LACUNAS = 50
 LIMITE_CARACTERES = 300
 DIAS_DE_PRAZO = 7
@@ -69,7 +70,7 @@ def _titulo_publico(envio):
     """Título sem os nomes que a triagem detectou, pela regra do ingest."""
     titulo = " ".join(str(envio.get("titulo") or "sem título").split())
     nomes = envio.get("nomes_detectados") or []
-    return ingerir.remover_nomes(titulo, nomes if isinstance(nomes, list) else [])
+    return privacidade.remover_nomes(titulo, nomes if isinstance(nomes, list) else [])
 
 
 def _dias_desde(instante, hoje):
@@ -192,7 +193,7 @@ def prazos_da_semana(raiz, hoje, dias=DIAS_DE_PRAZO):
     wiki = Path(raiz) / "wiki"
     for pagina in sorted(wiki.rglob("*.md")):
         relativo = pagina.relative_to(raiz).as_posix()
-        if relativo in ingerir.ARQUIVOS_DO_CODIGO:
+        if relativo in compilador.ARQUIVOS_DO_CODIGO:
             continue
         for linha in pagina.read_text(encoding="utf-8").splitlines():
             if not linha.startswith(("- ", "1", "2", "3", "4", "5", "6", "7", "8", "9")):

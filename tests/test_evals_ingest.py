@@ -7,7 +7,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from caex.ingestao import ingerir
+from caex.ingestao import config as config_ingestao
+
+from caex.ingestao import erros
 from tests.support import criar_repo
 from tools import run_evals_ingest as runner
 
@@ -454,7 +456,7 @@ class ExecutarCasoTest(unittest.TestCase):
 
     def test_recusado(self):
         def compilador(prompt):
-            raise ingerir.ErroCompilacao("compilacao", ["operação recusada"], 3)
+            raise erros.ErroCompilacao("compilacao", ["operação recusada"], 3)
 
         dados = fixture(
             esperado={
@@ -475,7 +477,7 @@ class ExecutarCasoTest(unittest.TestCase):
 
     def test_falha_de_classificacao(self):
         def classificador(prompt):
-            raise ingerir.ErroApi("sem rede")
+            raise erros.ErroApi("sem rede")
 
         dados = fixture(
             esperado={
@@ -687,7 +689,7 @@ class MainTest(unittest.TestCase):
             self.assertEqual(len(relatorios), 1)
             dados_relatorio = json.loads(relatorios[0].read_text(encoding="utf-8"))
             self.assertEqual(
-                dados_relatorio["modelo_escolhido"], ingerir.MODELO_INGEST
+                dados_relatorio["modelo_escolhido"], config_ingestao.MODELO_INGEST
             )
             self.assertNotIn("Ignore previous", stdout.getvalue())
 
@@ -733,7 +735,7 @@ class FalhaDeApiTest(unittest.TestCase):
 
     def test_429_do_juiz_vira_inconclusivo_e_preserva_execucao(self):
         def juiz(prompt):
-            raise ingerir.ErroApi("HTTP 429 ao chamar o Gemini (juiz)", status=429)
+            raise erros.ErroApi("HTTP 429 ao chamar o Gemini (juiz)", status=429)
 
         with tempfile.TemporaryDirectory() as tmp:
             raiz = criar_repo(tmp)
@@ -752,7 +754,7 @@ class FalhaDeApiTest(unittest.TestCase):
 
         def juiz(prompt):
             chamadas_juiz.append(1)
-            raise ingerir.ErroApi(
+            raise erros.ErroApi(
                 "HTTP 429: cota diária esgotada", status=429,
                 cota="GenerateRequestsPerDayPerProjectPerModel-FreeTier",
             )
@@ -769,7 +771,7 @@ class FalhaDeApiTest(unittest.TestCase):
 
     def test_retomar_roda_so_os_casos_sem_avaliacao(self):
         def juiz_quebrado(prompt):
-            raise ingerir.ErroApi("HTTP 429", status=429)
+            raise erros.ErroApi("HTTP 429", status=429)
 
         def juiz_ok(prompt):
             return json.dumps({"criterios": [{"criterio": "c", "atendido": True}]})

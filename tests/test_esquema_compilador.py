@@ -13,21 +13,23 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from caex.ingestao import ingerir
+from caex.ingestao import compilador
+
+from caex.ingestao import erros
 from tests.support import criar_repo, fonte
 from tests.test_guardrails import registrar_fonte
 
 RAIZ = Path(__file__).resolve().parents[1]
 FORMATOS = {
     formato["properties"]["tipo"]["enum"][0]: formato
-    for formato in ingerir.ESQUEMA_RESPOSTA["properties"]["operacoes"]["items"]["anyOf"]
+    for formato in compilador.ESQUEMA_RESPOSTA["properties"]["operacoes"]["items"]["anyOf"]
 }
 PROPRIEDADES = {campo for formato in FORMATOS.values() for campo in formato["properties"]}
 
 
 def campos_lidos_pelo_aplicador():
     """Campos lidos com `operacao.get("...")` dentro de `aplicar_operacoes`."""
-    codigo = inspect.getsource(ingerir.aplicar_operacoes)
+    codigo = inspect.getsource(compilador.aplicar_operacoes)
     return set(re.findall(r"operacao\.get\(\s*[\"']([a-z_]+)[\"']", codigo))
 
 
@@ -57,10 +59,10 @@ class EsquemaCompiladorTest(unittest.TestCase):
 
     def test_exemplo_do_prompt_cobre_todos_os_tipos(self):
         tipos = {operacao["tipo"] for operacao in operacoes_do_exemplo_no_prompt()}
-        self.assertEqual(tipos, set(ingerir.TIPOS_OPERACAO))
+        self.assertEqual(tipos, set(compilador.TIPOS_OPERACAO))
 
     def test_ha_um_formato_por_tipo_de_operacao(self):
-        self.assertEqual(list(FORMATOS), list(ingerir.TIPOS_OPERACAO))
+        self.assertEqual(list(FORMATOS), list(compilador.TIPOS_OPERACAO))
 
     def test_substituicao_exige_linha_e_hash(self):
         self.assertTrue({"linha", "hash"} <= set(FORMATOS["marcar_substituida"]["required"]))
@@ -84,7 +86,7 @@ class SecoesEmListaTest(unittest.TestCase):
         self.validos = {"ATA-2030-03-10", "ATA-2030-04-10"}
 
     def aplicar(self, secoes):
-        ingerir.aplicar_operacoes(
+        compilador.aplicar_operacoes(
             self.raiz,
             [{
                 "tipo": "criar_pagina",
@@ -112,14 +114,14 @@ class SecoesEmListaTest(unittest.TestCase):
         self.assertIn("fontes: [ATA-2030-04-10]", pagina)
 
     def test_secao_repetida_e_recusada(self):
-        with self.assertRaises(ingerir.ErroOperacao):
+        with self.assertRaises(erros.ErroOperacao):
             self.aplicar([
                 {"secao": "Resumo", "linhas": ["Um."]},
                 {"secao": "Resumo", "linhas": ["Dois."]},
             ])
 
     def test_secao_sem_nome_e_recusada(self):
-        with self.assertRaises(ingerir.ErroOperacao):
+        with self.assertRaises(erros.ErroOperacao):
             self.aplicar([{"linhas": ["Sem nome."]}])
 
 

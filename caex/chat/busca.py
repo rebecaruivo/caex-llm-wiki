@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from caex.chat import vetores as emb
-from caex.chat.vetores import ErroEmbedding  # noqa: F401  (as ferramentas usam busca_hibrida.ErroEmbedding)
+from caex.chat.vetores import ErroEmbedding  # noqa: F401  (as ferramentas usam busca.ErroEmbedding)
 from caex.comum import caminhos
 
 ROOT = caminhos.CONHECIMENTO

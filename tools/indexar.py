@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from caex.chat import busca_hibrida  # noqa: E402
+from caex.chat import busca  # noqa: E402
 from caex.chat import vetores  # noqa: E402
 from caex.chat.oraculo import carregar_env  # noqa: E402
 
@@ -23,12 +23,12 @@ def main():
     chave = os.environ.get("GEMINI_API_KEY_INGEST") or os.environ.get("GEMINI_API_KEY")
     print(f"Modelo de embedding: {vetores.modelo_atual()} (cache em {vetores.pasta_cache()})")
     try:
-        r = busca_hibrida.indexar(busca_hibrida.ROOT, chave)
+        r = busca.indexar(busca.ROOT, chave)
     except vetores.ErroEmbedding as erro:
         sys.exit(f"Não consegui gerar os vetores: {erro}")
     print(f"{r['total']} seções na wiki: {r['novas']} vetor(es) novo(s), {r['removidas']} removido(s).")
     print(f"Modelo no índice: {r['modelo']}")
-    print(f"Arquivo: {busca_hibrida.ARQUIVO_VETORES} (entra no commit junto com a wiki).")
+    print(f"Arquivo: {busca.ARQUIVO_VETORES} (entra no commit junto com a wiki).")
 
 
 if __name__ == "__main__":

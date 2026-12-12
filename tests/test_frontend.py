@@ -12,8 +12,7 @@ from fastapi.responses import FileResponse
 from caex.api import main as app
 from caex.ingestao import config as config_ingestao
 from caex.banco import db
-from caex.ingestao import ingerir
-
+from caex.ingestao import manifesto
 RAIZ = Path(__file__).resolve().parents[1]
 STATIC = RAIZ / "web"
 
@@ -358,7 +357,7 @@ class TestContratoEnvio(ContratoBase):
         self.fake.jobs.append({
             "id": str(uuid4()),
             "source_id": "ATA-2030-04-10-DUPLIC",
-            "hash_conteudo": ingerir.hash_conteudo(texto),
+            "hash_conteudo": manifesto.hash_conteudo(texto),
             "status": "publicado",
         })
         duplicata = self.erro(dados_envio(texto=texto))

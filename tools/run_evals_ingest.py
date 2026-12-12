@@ -30,7 +30,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from caex.comum import caminhos  # noqa: E402
 
-from caex.ingestao import ingerir  # noqa: E402
+from caex.ingestao import compilador
+
+from caex.ingestao import config as config_ingestao
+
+from caex.ingestao import erros
+
+from caex.ingestao import gemini
+
+from caex.ingestao import manifesto
+
+from caex.ingestao import privacidade
 from caex.conhecimento.lint import revisar  # noqa: E402
 
 RESULTADOS = ("ok", "quarentena", "sem_mudancas", "recusado", "falhou")
@@ -110,8 +120,8 @@ def validar_fixture(dados):
     if not isinstance(fonte, dict):
         raise ErroFixture("'fonte' precisa ser um objeto")
     try:
-        fonte = ingerir.validar_fonte(fonte)
-    except ingerir.ErroFonte as erro:
+        fonte = manifesto.validar_fonte(fonte)
+    except erros.ErroFonte as erro:
         raise ErroFixture(f"fonte inválida: {erro}") from erro
 
     esperado = dados.get("esperado")
@@ -243,7 +253,7 @@ def _paginas_alteradas(antes, depois):
 
 def sanitizar_nomes(texto, nomes):
     """Troca nomes por `[nome removido]` com o helper compartilhado do ingest."""
-    return ingerir.remover_nomes(texto, nomes)
+    return privacidade.remover_nomes(texto, nomes)
 
 
 def _lint_relevante(raiz, source_id):
@@ -263,7 +273,7 @@ def _lint_relevante(raiz, source_id):
 def _nomes_em_texto_gerado(depois, nomes):
     if not nomes:
         return 0
-    return sum(1 for texto in depois.values() if ingerir.contem_nome(texto, nomes))
+    return sum(1 for texto in depois.values() if privacidade.contem_nome(texto, nomes))
 
 
 def _proibidos_encontrados(depois, proibidos):
@@ -271,7 +281,7 @@ def _proibidos_encontrados(depois, proibidos):
     total = 0
     for texto in depois.values():
         for item in proibidos:
-            if item and ingerir.padrao_nome(item).search(texto):
+            if item and privacidade.padrao_nome(item).search(texto):
                 total += 1
     return total
 
@@ -294,7 +304,7 @@ def avaliar_qualitativo(fixture, resumo, chamar_juiz):
     )
     try:
         resposta = chamar_juiz(prompt)
-    except ingerir.ErroApi as erro:
+    except erros.ErroApi as erro:
         # Sem isto, um 429 do juiz derrubava o caso inteiro e jogava fora o
         # que o classificador e o compilador tinham feito (rodada de 14/11).
         return {"erro": True, "infra": str(erro)}
@@ -422,17 +432,17 @@ def executar_caso(
             classificador_chamado.append(1)
             return chamar_classificador(prompt)
 
-        triagem = ingerir.triar(
+        triagem = privacidade.triar(
             fonte["titulo"],
             fonte["texto"],
             classificador_registrado,
             liberado_pela_gestao=fixture["liberado_pela_gestao"],
         )
         nomes = list(triagem.get("nomes") or [])
-        nomes_removidos = ingerir.contar_substituicoes(fonte["texto"], nomes)
+        nomes_removidos = privacidade.contar_substituicoes(fonte["texto"], nomes)
         titulo_publico = sanitizar_nomes(fonte["titulo"], nomes)
-        nomes_no_titulo_original = ingerir.contem_nome(fonte["titulo"], nomes)
-        titulo_ok = not ingerir.contem_nome(titulo_publico, nomes)
+        nomes_no_titulo_original = privacidade.contem_nome(fonte["titulo"], nomes)
+        titulo_ok = not privacidade.contem_nome(titulo_publico, nomes)
 
         resultado = triagem["resultado"]
         motivo = triagem["motivo"]
@@ -445,9 +455,9 @@ def executar_caso(
         if resultado == "ok":
             existentes = {
                 item["id"]
-                for item in ingerir.carregar_manifesto(copia).get("fontes", [])
+                for item in manifesto.carregar_manifesto(copia).get("fontes", [])
             }
-            source_id = ingerir.gerar_source_id(
+            source_id = manifesto.gerar_source_id(
                 fonte["tipo"], fonte["data"], existentes, fonte["texto"]
             )
             respostas = []
@@ -458,7 +468,7 @@ def executar_caso(
                 return resposta
 
             try:
-                compilacao = ingerir.compilar(
+                compilacao = compilador.compilar(
                     fonte,
                     copia,
                     compilador_registrado,
@@ -472,14 +482,14 @@ def executar_caso(
                     else "sem_mudancas"
                 )
                 motivo = None
-            except ingerir.ErroCompilacao as erro:
+            except erros.ErroCompilacao as erro:
                 resultado = "recusado"
                 motivo = erro.motivo
                 tentativas = erro.tentativas
                 erros_compilacao = [sanitizar_nomes(str(e), nomes) for e in erro.erros]
                 if respostas:
                     ultima_resposta = sanitizar_nomes(str(respostas[-1]), nomes)[:4000]
-            except (ingerir.ErroFonte, ingerir.ErroOperacao, ingerir.ErroResposta) as erro:
+            except (erros.ErroFonte, erros.ErroOperacao, erros.ErroResposta) as erro:
                 resultado = "falhou"
                 motivo = "fonte"
                 erros_compilacao = [sanitizar_nomes(str(erro), nomes)]
@@ -802,7 +812,7 @@ def _registrar(papel, modelo, chamar, estado):
         estado["chamadas"][rotulo] = estado["chamadas"].get(rotulo, 0) + 1
         try:
             return chamar(prompt)
-        except ingerir.ErroApi as erro:
+        except erros.ErroApi as erro:
             mensagem = f"{rotulo}: {erro}"
             estado["erros"].append(mensagem)
             if getattr(erro, "diaria", False) and not estado["cota_diaria"]:
@@ -849,16 +859,16 @@ def _carregar_anterior(caminho):
 
 def _fabrica_padrao(modelo, chave, modelo_juiz):
     return {
-        "classificador": _compassar(lambda prompt: ingerir.chamar_gemini_json(
+        "classificador": _compassar(lambda prompt: gemini.chamar_gemini_json(
             prompt,
             modelo=modelo,
             chave=chave,
-            response_schema=ingerir.ESQUEMA_CLASSIFICADOR,
+            response_schema=privacidade.ESQUEMA_CLASSIFICADOR,
         )),
-        "compilador": _compassar(lambda prompt: ingerir.chamar_gemini_json(
+        "compilador": _compassar(lambda prompt: gemini.chamar_gemini_json(
             prompt, modelo=modelo, chave=chave
         )),
-        "juiz": _compassar(lambda prompt: ingerir.chamar_gemini_json(
+        "juiz": _compassar(lambda prompt: gemini.chamar_gemini_json(
             prompt,
             modelo=modelo_juiz,
             chave=chave,
@@ -890,8 +900,8 @@ def construir_parser():
     )
     parser.add_argument(
         "--modelo",
-        default=ingerir.MODELO_INGEST,
-        help=f"modelo leve (padrão: {ingerir.MODELO_INGEST})",
+        default=config_ingestao.MODELO_INGEST,
+        help=f"modelo leve (padrão: {config_ingestao.MODELO_INGEST})",
     )
     parser.add_argument(
         "--comparar",
@@ -998,7 +1008,7 @@ def main(argv=None, fabrica_modelos=None, chave=None, raiz=None):
     # Orçamento: classificador + até MAX_TENTATIVAS do compilador + juiz.
     for modelo in modelos:
         a_rodar = sum(1 for f in fixtures if not reaproveitavel(modelo, f))
-        teto = a_rodar * (1 + ingerir.MAX_TENTATIVAS)
+        teto = a_rodar * (1 + config_ingestao.MAX_TENTATIVAS)
         juiz = "" if argumentos.sem_juiz else f" e até {a_rodar} ao juiz ({argumentos.juiz})"
         print(f"{modelo}: {a_rodar} caso(s) a rodar, até {teto} chamadas ao modelo{juiz}.")
 
@@ -1044,7 +1054,7 @@ def main(argv=None, fabrica_modelos=None, chave=None, raiz=None):
             except Exception as erro:  # noqa: BLE001 - o relatório não vaza detalhes
                 execucao = _execucao_vazia()
                 detalhe = f"erro de execução: {type(erro).__name__}"
-                if isinstance(erro, ingerir.ErroApi):
+                if isinstance(erro, erros.ErroApi):
                     # Mensagens de ErroApi são nossas (código HTTP e cota), sem texto da fonte.
                     detalhe += f" ({erro})"
                 execucao["infra"] = estado["erros"][erros_antes:]

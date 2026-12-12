@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from caex.comum.caminhos import CONHECIMENTO, EVALS, RAIZ  # noqa: E402
 
-from caex.chat import busca_hibrida as bh  # noqa: E402
+from caex.chat import busca as bh  # noqa: E402
 from caex.chat import vetores  # noqa: E402
 from caex.chat.oraculo import carregar_env, montar_wiki  # noqa: E402
 

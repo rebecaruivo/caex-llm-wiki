@@ -10,9 +10,7 @@ from uuid import uuid4
 from caex.api import main as app
 from caex.ingestao import config as config_ingestao
 from caex.banco import db
-from caex.ingestao import ingerir
-
-
+from caex.ingestao import manifesto
 class FakeRequest:
     def __init__(self, ip="203.0.113.7", xff=None):
         self.headers = {"x-forwarded-for": xff} if xff else {}
@@ -311,7 +309,7 @@ class TestEnvioValidacao(BaseEnvio):
         self.fake.jobs.append({
             "id": str(uuid4()),
             "source_id": "ATA-2030-04-10-AAAAAA",
-            "hash_conteudo": ingerir.hash_conteudo(texto),
+            "hash_conteudo": manifesto.hash_conteudo(texto),
             "status": "publicado",
             "criado_em": "2026-11-08T11:00:00Z",
         })
@@ -356,14 +354,14 @@ class TestEnvioSucesso(BaseEnvio):
 
     def test_source_id_colidente_cresce_sufixo(self):
         texto = texto_padrao()
-        primeiro = ingerir.gerar_source_id("ata", "2030-04-10", set(), texto, sufixo_sempre=True)
-        segundo = ingerir.gerar_source_id("ata", "2030-04-10", {primeiro}, texto, sufixo_sempre=True)
+        primeiro = manifesto.gerar_source_id("ata", "2030-04-10", set(), texto, sufixo_sempre=True)
+        segundo = manifesto.gerar_source_id("ata", "2030-04-10", {primeiro}, texto, sufixo_sempre=True)
         self.fake.jobs.extend([
             {"id": str(uuid4()), "source_id": primeiro, "hash_conteudo": "a" * 64, "status": "falhou", "criado_em": "2026-11-01T00:00:00Z"},
             {"id": str(uuid4()), "source_id": segundo, "hash_conteudo": "b" * 64, "status": "falhou", "criado_em": "2026-11-01T00:00:01Z"},
         ])
         resposta = self.enviar()
-        terceiro = ingerir.gerar_source_id("ata", "2030-04-10", {primeiro, segundo}, texto, sufixo_sempre=True)
+        terceiro = manifesto.gerar_source_id("ata", "2030-04-10", {primeiro, segundo}, texto, sufixo_sempre=True)
         self.assertEqual(resposta["source_id"], terceiro)
         self.assertEqual(len(terceiro.rsplit("-", 1)[-1]), 10)
 
@@ -372,7 +370,7 @@ class TestEnvioSucesso(BaseEnvio):
         existente = {
             "id": str(uuid4()),
             "source_id": "ATA-2030-04-10-BBBBBB",
-            "hash_conteudo": ingerir.hash_conteudo(texto),
+            "hash_conteudo": manifesto.hash_conteudo(texto),
             "status": "na_fila",
             "criado_em": "2026-11-08T11:00:00Z",
         }
@@ -401,7 +399,7 @@ class TestDuplicatas(BaseEnvio):
         self.fake.jobs.append({
             "id": str(uuid4()),
             "source_id": f"ATA-2030-04-10-{status[:3].upper()}123",
-            "hash_conteudo": ingerir.hash_conteudo(texto_padrao()),
+            "hash_conteudo": manifesto.hash_conteudo(texto_padrao()),
             "status": status,
             "criado_em": "2026-11-08T11:00:00Z",
         })
@@ -428,7 +426,7 @@ class TestDuplicatas(BaseEnvio):
 
     def test_hash_terminal_bloqueante(self):
         self.fake.hashes.append({
-            "hash_conteudo": ingerir.hash_conteudo(texto_padrao()),
+            "hash_conteudo": manifesto.hash_conteudo(texto_padrao()),
             "source_id": "ATA-2030-04-10-CCCCCC",
             "resultado": "publicado",
         })
@@ -439,7 +437,7 @@ class TestDuplicatas(BaseEnvio):
 
     def test_hash_terminal_reenviavel_nao_bloqueia(self):
         self.fake.hashes.append({
-            "hash_conteudo": ingerir.hash_conteudo(texto_padrao()),
+            "hash_conteudo": manifesto.hash_conteudo(texto_padrao()),
             "source_id": "ATA-2030-04-10-DDDDDD",
             "resultado": "falhou",
         })

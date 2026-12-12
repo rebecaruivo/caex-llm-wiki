@@ -16,12 +16,13 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from caex.chat import busca_hibrida
+from caex.chat import busca
 from caex.ingestao import config as config_ingestao
 from caex.banco import db
 from caex.ingestao.site import fila_ingest
 from caex.ingestao.site import github_ingest
-from caex.ingestao import ingerir
+from caex.ingestao import manifesto
+from caex.ingestao import privacidade
 from caex.ingestao.site import notificacoes
 from caex.ingestao.site import reconciliacao
 from caex.metricas import painel
@@ -206,12 +207,12 @@ def contexto_da_pergunta(pergunta, chave):
     modo = os.environ.get("BUSCA_MODO", "hibrida")
     if modo == "tudo":
         return montar_wiki(), [], "tudo"
-    achado = busca_hibrida.buscar(pergunta, BASE, chave=chave, modo=modo)
+    achado = busca.buscar(pergunta, BASE, chave=chave, modo=modo)
     if achado["aviso"]:
         print(f"Busca sem vetores: {achado['aviso']}", flush=True)
     if not achado["paginas"]:
         return montar_wiki(), [], "tudo"
-    return busca_hibrida.montar_contexto(achado["paginas"], BASE), achado["paginas"], achado["modo"]
+    return busca.montar_contexto(achado["paginas"], BASE), achado["paginas"], achado["modo"]
 
 
 @app.post("/api/perguntar", response_model=Resposta)
@@ -543,7 +544,7 @@ def talvez_avancar_fila(*, disparar=None, agora=None, notificar=None):
 def _duplicata_manifesto(hash_):
     """`source_id` de uma fonte de ingestão já publicada, se houver."""
     try:
-        manifesto = ingerir.carregar_manifesto(BASE)
+        manifesto = manifesto.carregar_manifesto(BASE)
     except (OSError, ValueError, KeyError):
         return None
     for fonte in manifesto.get("fontes", []):
@@ -616,7 +617,7 @@ def _criar_job_na_fila(tipo, titulo, data_documento, texto, hash_):
     momento = _agora()
     expira_em = _iso(momento + timedelta(days=config_ingestao.RETENCAO_BRUTO_DIAS))
     for _ in range(4):
-        source_id = ingerir.gerar_source_id(tipo, data_documento, existentes, texto, sufixo_sempre=True)
+        source_id = manifesto.gerar_source_id(tipo, data_documento, existentes, texto, sufixo_sempre=True)
         corpo = {
             "source_id": source_id,
             "status": "na_fila",
@@ -648,7 +649,7 @@ def _criar_job_na_fila(tipo, titulo, data_documento, texto, hash_):
 
 def _ids_manifesto_seguro():
     try:
-        return ingerir.ids_manifesto(BASE).keys()
+        return manifesto.ids_manifesto(BASE).keys()
     except (OSError, ValueError, KeyError):
         return ()
 
@@ -720,10 +721,10 @@ def _processar_envio(dados, request):
         raise HTTPException(status_code=403, detail=MSG_TURNSTILE)
 
     # 5. PII óbvia no título e no texto.
-    if ingerir.detectar_pii(f"{titulo}\n{texto}"):
+    if privacidade.detectar_pii(f"{titulo}\n{texto}"):
         raise HTTPException(status_code=422, detail=MSG_PII)
 
-    hash_ = ingerir.hash_conteudo(texto)
+    hash_ = manifesto.hash_conteudo(texto)
 
     # 6. Duplicata (jobs, hashes e manifesto).
     try:
