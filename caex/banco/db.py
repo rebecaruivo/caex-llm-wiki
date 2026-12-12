@@ -106,7 +106,7 @@ def _erro_http(erro):
     return ErroBanco(", ".join(partes))
 
 
-def _pedir(metodo, tabela, filtros=None, corpo=None, devolver=False, prefer=None, contar=False):
+def pedir(metodo, tabela, filtros=None, corpo=None, devolver=False, prefer=None, contar=False):
     """Faz uma chamada à API REST do Supabase e devolve o JSON da resposta."""
     base, cabecalhos = _base_e_cabecalhos()
     url = f"{base}/rest/v1/{tabela}"
@@ -198,7 +198,7 @@ def _booleano_rpc(resposta):
 
 def listar_chats(limite=50):
     """Lista os chats do CA, do mais recente para o mais antigo."""
-    linhas = _pedir("GET", "chats", {
+    linhas = pedir("GET", "chats", {
         "select": "id,titulo,criado_em,atualizado_em,mensagens(count)",
         "order": "atualizado_em.desc",
         "limit": str(limite),
@@ -217,12 +217,12 @@ def listar_chats(limite=50):
 
 def criar_chat(titulo):
     """Cria um chat novo. O título é a primeira pergunta."""
-    return _pedir("POST", "chats", corpo={"titulo": titulo[:500]}, devolver=True)[0]
+    return pedir("POST", "chats", corpo={"titulo": titulo[:500]}, devolver=True)[0]
 
 
 def abrir_chat(chat_id):
     """Devolve um chat com todas as mensagens, em ordem."""
-    linhas = _pedir("GET", "chats", {
+    linhas = pedir("GET", "chats", {
         "id": f"eq.{_id(chat_id)}",
         "select": "id,titulo,criado_em,atualizado_em,mensagens(id,pergunta,pergunta_interpretada,resposta,fontes,citacoes_invalidas,do_cache,avaliacao,criado_em)",
         "mensagens.order": "criado_em.asc",
@@ -238,7 +238,7 @@ def salvar_mensagem(chat_id, pergunta, resultado, pergunta_interpretada=None, do
     pergunta_interpretada: a versão completa que o oráculo respondeu, quando
     a pergunta digitada dependia das anteriores ("E quem organiza?").
     """
-    return _pedir("POST", "mensagens", corpo={
+    return pedir("POST", "mensagens", corpo={
         "chat_id": _id(chat_id),
         "pergunta": pergunta,
         "pergunta_interpretada": pergunta_interpretada,
@@ -262,7 +262,7 @@ def avaliar_mensagem(mensagem_id, avaliacao, agora_iso):
         raise ValueError("Avaliação inválida.")
     if isinstance(mensagem_id, bool) or not isinstance(mensagem_id, int) or mensagem_id < 1:
         raise ValueError("Mensagem inválida.")
-    linhas = _pedir(
+    linhas = pedir(
         "PATCH",
         "mensagens",
         {"id": f"eq.{mensagem_id}", "select": "id,pergunta,pergunta_interpretada,avaliacao"},
@@ -276,7 +276,7 @@ def avaliar_mensagem(mensagem_id, avaliacao, agora_iso):
 
 def apagar_chat(chat_id):
     """Apaga um chat. As mensagens dele somem junto (on delete cascade)."""
-    apagados = _pedir("DELETE", "chats", {"id": f"eq.{_id(chat_id)}"}, devolver=True)
+    apagados = pedir("DELETE", "chats", {"id": f"eq.{_id(chat_id)}"}, devolver=True)
     if not apagados:
         raise ChatNaoEncontrado("Chat não encontrado.")
 
@@ -290,13 +290,13 @@ def _chave_valida(chave):
 
 def buscar_cache(chave):
     """Devolve a resposta guardada para esta chave, ou None."""
-    linhas = _pedir("GET", "respostas_cache", {"chave": f"eq.{_chave_valida(chave)}", "select": "resposta,fontes", "limit": "1"})
+    linhas = pedir("GET", "respostas_cache", {"chave": f"eq.{_chave_valida(chave)}", "select": "resposta,fontes", "limit": "1"})
     return linhas[0] if linhas else None
 
 
 def guardar_cache(chave, pergunta, versao, modelo, resultado):
     """Guarda uma resposta. Se duas pessoas guardarem ao mesmo tempo, a primeira fica."""
-    _pedir("POST", "respostas_cache", {"on_conflict": "chave"}, corpo={
+    pedir("POST", "respostas_cache", {"on_conflict": "chave"}, corpo={
         "chave": _chave_valida(chave),
         "pergunta": pergunta,
         "versao": versao,
@@ -308,12 +308,12 @@ def guardar_cache(chave, pergunta, versao, modelo, resultado):
 
 def apagar_cache(chave):
     """Tira uma resposta do cache, por exemplo depois de "Informar erro"."""
-    _pedir("DELETE", "respostas_cache", {"chave": f"eq.{_chave_valida(chave)}"})
+    pedir("DELETE", "respostas_cache", {"chave": f"eq.{_chave_valida(chave)}"})
 
 
 def dados_do_periodo(inicio_iso):
     """Mensagens e envios criados a partir de `inicio_iso`, para o relatório."""
-    mensagens = _pedir("GET", "mensagens", {
+    mensagens = pedir("GET", "mensagens", {
         "select": "pergunta,pergunta_interpretada,fontes,citacoes_invalidas,do_cache,avaliacao,criado_em",
         "criado_em": f"gte.{inicio_iso}",
         "order": "criado_em.asc",
@@ -322,13 +322,13 @@ def dados_do_periodo(inicio_iso):
     # Envios que mudaram de estado no período, mais os PRs ainda esperando
     # revisão, que entram no relatório mesmo se forem mais antigos.
     campos = "source_id,titulo,status,motivo,pr_url,nomes_detectados,atualizado_em"
-    do_periodo = _pedir("GET", "ingest_jobs", {
+    do_periodo = pedir("GET", "ingest_jobs", {
         "select": campos,
         "atualizado_em": f"gte.{inicio_iso}",
         "order": "atualizado_em.asc",
         "limit": "1000",
     }) or []
-    esperando = _pedir("GET", "ingest_jobs", {
+    esperando = pedir("GET", "ingest_jobs", {
         "select": campos,
         "status": "eq.aguardando_revisao",
         "limit": "100",
@@ -340,13 +340,13 @@ def dados_do_periodo(inicio_iso):
 
 def dados_painel(inicio_iso):
     """Mensagens e envios desde `inicio_iso`, só com os campos que o painel usa."""
-    mensagens = _pedir("GET", "mensagens", {
+    mensagens = pedir("GET", "mensagens", {
         "select": "pergunta,pergunta_interpretada,fontes,do_cache,avaliacao,criado_em",
         "criado_em": f"gte.{inicio_iso}",
         "order": "criado_em.asc",
         "limit": "5000",
     })
-    envios = _pedir("GET", "ingest_jobs", {
+    envios = pedir("GET", "ingest_jobs", {
         "select": "status,criado_em",
         "criado_em": f"gte.{inicio_iso}",
         "limit": "2000",
@@ -356,8 +356,8 @@ def dados_painel(inicio_iso):
 
 def metricas():
     """Quantas perguntas foram feitas e quantas vieram do cache."""
-    total = _pedir("GET", "mensagens", {"select": "id"}, contar=True)
-    reaproveitadas = _pedir("GET", "mensagens", {"select": "id", "do_cache": "eq.true"}, contar=True)
+    total = pedir("GET", "mensagens", {"select": "id"}, contar=True)
+    reaproveitadas = pedir("GET", "mensagens", {"select": "id", "do_cache": "eq.true"}, contar=True)
     return {"perguntas": total, "reaproveitadas": reaproveitadas}
 
 
@@ -383,7 +383,7 @@ def criar_job_ingest(dados):
     `source_id` levanta `SourceIdEmUso` para a API tentar um sufixo maior.
     """
     try:
-        linhas = _pedir("POST", "ingest_jobs", corpo=dados, devolver=True)
+        linhas = pedir("POST", "ingest_jobs", corpo=dados, devolver=True)
     except ErroBanco as erro:
         texto = _texto_erro(erro)
         if "23505" in texto:
@@ -397,7 +397,7 @@ def criar_job_ingest(dados):
 
 def buscar_job_ingest(job_id):
     """Devolve o job completo pelo UUID, ou None."""
-    linhas = _pedir("GET", "ingest_jobs", {
+    linhas = pedir("GET", "ingest_jobs", {
         "id": f"eq.{_id(job_id)}",
         "select": "*",
         "limit": "1",
@@ -407,7 +407,7 @@ def buscar_job_ingest(job_id):
 
 def buscar_job_bloqueante_por_hash(hash_, status):
     """Primeiro job bloqueante com este hash, ou None."""
-    linhas = _pedir("GET", "ingest_jobs", {
+    linhas = pedir("GET", "ingest_jobs", {
         "hash_conteudo": f"eq.{_hash_valido(hash_)}",
         "status": _filtro_status(status),
         "select": "id,source_id,status",
@@ -419,7 +419,7 @@ def buscar_job_bloqueante_por_hash(hash_, status):
 
 def buscar_hash_ingest(hash_, resultados):
     """Resultado terminal guardado para o hash, ou None."""
-    linhas = _pedir("GET", "ingest_hashes", {
+    linhas = pedir("GET", "ingest_hashes", {
         "hash_conteudo": f"eq.{_hash_valido(hash_)}",
         "resultado": _filtro_status(resultados),
         "select": "hash_conteudo,source_id,resultado",
@@ -430,7 +430,7 @@ def buscar_hash_ingest(hash_, resultados):
 
 def guardar_hash_ingest(hash_, source_id, resultado):
     """Grava o último resultado terminal do hash, sem texto nem nomes."""
-    _pedir("POST", "ingest_hashes", {"on_conflict": "hash_conteudo"}, corpo={
+    pedir("POST", "ingest_hashes", {"on_conflict": "hash_conteudo"}, corpo={
         "hash_conteudo": _hash_valido(hash_),
         "source_id": source_id,
         "resultado": resultado,
@@ -440,13 +440,13 @@ def guardar_hash_ingest(hash_, source_id, resultado):
 
 def listar_source_ids_ingest():
     """Todos os `source_id` de jobs existentes, para evitar colisão."""
-    linhas = _pedir("GET", "ingest_jobs", {"select": "source_id", "limit": "10000"})
+    linhas = pedir("GET", "ingest_jobs", {"select": "source_id", "limit": "10000"})
     return [linha["source_id"] for linha in linhas or []]
 
 
 def buscar_jobs_duplicata_proxima(tipo, data_documento, titulo, hash_):
     """Jobs com mesmo tipo, data e título, mas texto (hash) diferente."""
-    return _pedir("GET", "ingest_jobs", {
+    return pedir("GET", "ingest_jobs", {
         "tipo": f"eq.{tipo}",
         "data_documento": f"eq.{data_documento}",
         "titulo": f"eq.{titulo}",
@@ -458,7 +458,7 @@ def buscar_jobs_duplicata_proxima(tipo, data_documento, titulo, hash_):
 
 def contar_jobs_na_fila_antes(criado_em):
     """Quantos jobs `na_fila` são mais antigos que o instante informado."""
-    return _pedir("GET", "ingest_jobs", {
+    return pedir("GET", "ingest_jobs", {
         "status": "eq.na_fila",
         "criado_em": f"lt.{criado_em}",
         "select": "id",
@@ -467,7 +467,7 @@ def contar_jobs_na_fila_antes(criado_em):
 
 def job_mais_antigo_na_fila():
     """O job `na_fila` mais antigo, ou None."""
-    linhas = _pedir("GET", "ingest_jobs", {
+    linhas = pedir("GET", "ingest_jobs", {
         "status": "eq.na_fila",
         "select": "id,source_id,status,falhas_dispatch,criado_em",
         "order": "criado_em.asc",
@@ -478,13 +478,13 @@ def job_mais_antigo_na_fila():
 
 def atualizar_job_ingest(job_id, campos):
     """Atualiza campos do job e devolve a linha nova."""
-    linhas = _pedir("PATCH", "ingest_jobs", {"id": f"eq.{_id(job_id)}"}, corpo=campos, devolver=True)
+    linhas = pedir("PATCH", "ingest_jobs", {"id": f"eq.{_id(job_id)}"}, corpo=campos, devolver=True)
     return linhas[0] if linhas else None
 
 
 def registrar_evento_ingest(job_id, evento, detalhe=None):
     """Registra um evento curto, sem texto bruto, nomes ou IP."""
-    _pedir("POST", "ingest_eventos", corpo={
+    pedir("POST", "ingest_eventos", corpo={
         "job_id": _id(job_id),
         "evento": evento,
         "detalhe": detalhe or {},
@@ -551,7 +551,7 @@ def consumir_status(chave, dia, limite, expira_em):
 
 def buscar_job_por_branch(branch):
     """O job cujo PR usa este branch, ou None."""
-    linhas = _pedir("GET", "ingest_jobs", {
+    linhas = pedir("GET", "ingest_jobs", {
         "branch": f"eq.{branch}",
         "select": "*",
         "order": "criado_em.desc",
@@ -562,19 +562,19 @@ def buscar_job_por_branch(branch):
 
 def estado_fila():
     """A linha única do lock da fila, ou None."""
-    linhas = _pedir("GET", "ingest_estado", {"id": "eq.1", "select": "*", "limit": "1"})
+    linhas = pedir("GET", "ingest_estado", {"id": "eq.1", "select": "*", "limit": "1"})
     return linhas[0] if linhas else None
 
 
 def atualizar_estado_fila(campos):
     """Atualiza a linha única do lock e devolve a linha nova."""
-    linhas = _pedir("PATCH", "ingest_estado", {"id": "eq.1"}, corpo=campos, devolver=True)
+    linhas = pedir("PATCH", "ingest_estado", {"id": "eq.1"}, corpo=campos, devolver=True)
     return linhas[0] if linhas else None
 
 
 def listar_jobs_expirados(agora_iso):
     """Jobs cujo TTL do original já venceu."""
-    return _pedir("GET", "ingest_jobs", {
+    return pedir("GET", "ingest_jobs", {
         "expira_em": f"lt.{agora_iso}",
         "select": "id,source_id,status,hash_conteudo,conteudo_bruto,nomes_detectados,expira_em",
     }) or []
@@ -582,7 +582,7 @@ def listar_jobs_expirados(agora_iso):
 
 def limpar_conteudo_job(job_id):
     """Apaga o original e os nomes de um job, mantendo a linha."""
-    _pedir("PATCH", "ingest_jobs", {"id": f"eq.{_id(job_id)}"}, corpo={
+    pedir("PATCH", "ingest_jobs", {"id": f"eq.{_id(job_id)}"}, corpo={
         "conteudo_bruto": None,
         "nomes_detectados": None,
     })
@@ -590,12 +590,12 @@ def limpar_conteudo_job(job_id):
 
 def limpar_limites_expirados(agora_iso):
     """Apaga as linhas de limite cujo prazo já passou."""
-    _pedir("DELETE", "limites_ingest", {"expira_em": f"lt.{agora_iso}"})
+    pedir("DELETE", "limites_ingest", {"expira_em": f"lt.{agora_iso}"})
 
 
 def listar_jobs_terminais_antigos(limite_iso, status):
     """Jobs em estado terminal parados desde antes de `limite_iso`."""
-    return _pedir("GET", "ingest_jobs", {
+    return pedir("GET", "ingest_jobs", {
         "status": _filtro_status(status),
         "atualizado_em": f"lt.{limite_iso}",
         "select": "id,source_id,status",
@@ -604,12 +604,12 @@ def listar_jobs_terminais_antigos(limite_iso, status):
 
 def apagar_job_ingest(job_id):
     """Apaga o job; os eventos caem junto por `on delete cascade`."""
-    _pedir("DELETE", "ingest_jobs", {"id": f"eq.{_id(job_id)}"})
+    pedir("DELETE", "ingest_jobs", {"id": f"eq.{_id(job_id)}"})
 
 
 def listar_processando_parados(limite_iso):
     """Jobs `processando` sem atualização desde antes de `limite_iso`."""
-    return _pedir("GET", "ingest_jobs", {
+    return pedir("GET", "ingest_jobs", {
         "status": "eq.processando",
         "atualizado_em": f"lt.{limite_iso}",
         "select": "id,source_id,status,hash_conteudo,atualizado_em",

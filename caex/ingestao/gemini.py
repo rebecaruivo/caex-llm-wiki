@@ -13,7 +13,7 @@ from caex.ingestao.erros import ErroApi, ErroResposta
 BASE_URL = os.environ.get("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta")
 
 
-def _carregar_resposta(texto):
+def ler_json_da_resposta(texto):
     """Interpreta JSON puro ou cercado por bloco Markdown."""
     if not isinstance(texto, str):
         raise ErroResposta("resposta do modelo não é texto")
@@ -46,7 +46,7 @@ def _transporte_urllib(url, cabecalhos, corpo):
 ESPERA_MAXIMA_SEGUNDOS = 90
 
 
-def _detalhes_limite(erro):
+def detalhes_do_limite(erro):
     """Lê de um erro HTTP do Gemini a cota estourada e a espera sugerida.
 
     O Google quase nunca manda o cabeçalho `Retry-After`. A espera vem no
@@ -143,7 +143,7 @@ def chamar_gemini_json(
         except ErroApi:
             raise
         except urllib.error.HTTPError as erro:
-            cota, sugerida = _detalhes_limite(erro)
+            cota, sugerida = detalhes_do_limite(erro)
             diaria = bool(cota) and "perday" in cota.lower()
             espera = sugerida if sugerida is not None else 15 * tentativa
             if (

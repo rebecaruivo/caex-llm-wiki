@@ -11,7 +11,7 @@ from pathlib import Path
 from caex.comum import caminhos
 from caex.ingestao.config import AUTORIDADE_POR_TIPO, MAX_TENTATIVAS
 from caex.ingestao.erros import ErroApi, ErroCompilacao, ErroLint, ErroOperacao, ErroPii, ErroResposta
-from caex.ingestao.gemini import _carregar_resposta
+from caex.ingestao.gemini import ler_json_da_resposta
 from caex.ingestao.manifesto import AUTORIDADE, carregar_manifesto, fontes_validas_para_compilar, gerar_source_id, validar_fonte
 from caex.ingestao.privacidade import contem_nome, remover_nomes
 
@@ -591,7 +591,7 @@ def _validar_contradicoes(contradicoes, fontes_validas):
     return itens
 
 
-def _snapshot_wiki(base):
+def copiar_wiki(base):
     wiki = Path(base) / "wiki"
     return {
         pagina.relative_to(wiki).as_posix(): pagina.read_text(encoding="utf-8")
@@ -599,7 +599,7 @@ def _snapshot_wiki(base):
     }
 
 
-def _restaurar_wiki(base, snapshot):
+def restaurar_wiki(base, snapshot):
     wiki = Path(base) / "wiki"
     atuais = {pagina.relative_to(wiki).as_posix() for pagina in wiki.rglob("*.md")}
     for relativo in sorted(atuais - set(snapshot)):
@@ -610,7 +610,7 @@ def _restaurar_wiki(base, snapshot):
         destino.write_text(texto, encoding="utf-8")
 
 
-def _normalizar_lint(resultado):
+def normalizar_lint(resultado):
     if isinstance(resultado, dict):
         return {
             "erros": list(resultado.get("erros", []) or []),
@@ -619,7 +619,7 @@ def _normalizar_lint(resultado):
     return {"erros": list(resultado or []), "avisos": []}
 
 
-def _erros_de_lint(resultado, source_id):
+def erros_de_lint(resultado, source_id):
     itens = resultado.get("erros", []) if isinstance(resultado, dict) else resultado
     erros = []
     for erro in itens or []:
@@ -641,7 +641,7 @@ def _erros_lint(base, source_id, lint=None):
         from caex.conhecimento.lint import revisar
 
         lint = revisar
-    return _erros_de_lint(_normalizar_lint(lint(base)), source_id)
+    return erros_de_lint(normalizar_lint(lint(base)), source_id)
 
 
 def _validar_proposta(dados):
@@ -1226,10 +1226,10 @@ def compilar(
             raise ErroCompilacao("infra", [str(erro)], tentativa) from erro
 
         try:
-            dados = _validar_proposta(_carregar_resposta(bruto))
+            dados = _validar_proposta(ler_json_da_resposta(bruto))
             _validar_textos_gerados(dados, nomes)
             exigir_linha_nova_nas_substituicoes(dados["operacoes"], source_id)
-            snapshot = _snapshot_wiki(base)
+            snapshot = copiar_wiki(base)
             try:
                 resultado = aplicar_operacoes(
                     base,
@@ -1246,7 +1246,7 @@ def compilar(
                 if erros_lint:
                     raise ErroLint(erros_lint)
             except Exception:
-                _restaurar_wiki(base, snapshot)
+                restaurar_wiki(base, snapshot)
                 raise
         except ErroPii as erro:
             motivo = "pii"

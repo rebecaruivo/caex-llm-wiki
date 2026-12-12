@@ -172,7 +172,7 @@ def entrada_manifesto(
     }
 
 
-def _ids_existentes(base, existentes: Iterable[str] | None = None) -> set[str]:
+def ids_existentes(base, existentes: Iterable[str] | None = None) -> set[str]:
     """IDs já usados no manifesto e nos `existentes` informados.
 
     O contrato é uma coleção de `source_id` (texto). Formatos antigos com

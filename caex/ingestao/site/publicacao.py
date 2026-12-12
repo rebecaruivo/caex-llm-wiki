@@ -7,11 +7,11 @@ from datetime import timedelta
 from pathlib import Path
 
 from caex.comum import tempo
-from caex.ingestao.compilador import _erros_de_lint, _normalizar_lint, _restaurar_wiki, _snapshot_wiki, compilar
+from caex.ingestao.compilador import erros_de_lint, normalizar_lint, restaurar_wiki, copiar_wiki, compilar
 from caex.ingestao.config import AUTORIDADE_POR_TIPO, MAX_TENTATIVAS, RETENCAO_BRUTO_DIAS
 from caex.ingestao.erros import ErroCompilacao, ErroPublicacao
-from caex.ingestao.manifesto import _ids_existentes, arquivo_fonte_derivada, carregar_manifesto, detectar_duplicata_proxima, entrada_manifesto, fonte_derivada, gerar_source_id, hash_conteudo, validar_fonte
-from caex.ingestao.privacidade import _texto_seguro, contar_substituicoes, sanitizar_titulo
+from caex.ingestao.manifesto import ids_existentes, arquivo_fonte_derivada, carregar_manifesto, detectar_duplicata_proxima, entrada_manifesto, fonte_derivada, gerar_source_id, hash_conteudo, validar_fonte
+from caex.ingestao.privacidade import texto_sem_nomes, contar_substituicoes, sanitizar_titulo
 
 
 CHECKLIST_GESTAO = (
@@ -104,14 +104,14 @@ def _itens_texto(itens, nomes=None):
                 or ""
             )
             fontes = item.get("fontes") or ([item["fonte"]] if item.get("fonte") else [])
-            texto = _texto_seguro(texto, nomes)
+            texto = texto_sem_nomes(texto, nomes)
             if fontes:
                 citacoes = " ".join(
-                    f"[fonte: {_texto_seguro(fonte, nomes)}]" for fonte in fontes
+                    f"[fonte: {texto_sem_nomes(fonte, nomes)}]" for fonte in fontes
                 )
                 texto = f"{texto} {citacoes}".strip()
         else:
-            texto = _texto_seguro(item, nomes)
+            texto = texto_sem_nomes(item, nomes)
         if texto:
             linhas.append(texto)
     return linhas
@@ -180,14 +180,14 @@ def montar_corpo_pr(
     linhas = [
         "## Metadados da fonte",
         "",
-        f"- **source_id:** {_texto_seguro(source_id, nomes)}",
+        f"- **source_id:** {texto_sem_nomes(source_id, nomes)}",
         f"- **Título:** {titulo}",
-        f"- **Tipo:** {_texto_seguro(tipo or 'desconhecido', nomes)}",
-        f"- **Autoridade:** {_texto_seguro(autoridade, nomes)}",
-        f"- **Data do documento:** {_texto_seguro(data or 'desconhecida', nomes)}",
-        f"- **Arquivo:** {_texto_seguro(arquivo or '', nomes)}",
-        f"- **Hash (sha256):** {_texto_seguro(hash_ or '', nomes)}",
-        f"- **Submetido em:** {_texto_seguro(submetido_em or 'desconhecido', nomes)}",
+        f"- **Tipo:** {texto_sem_nomes(tipo or 'desconhecido', nomes)}",
+        f"- **Autoridade:** {texto_sem_nomes(autoridade, nomes)}",
+        f"- **Data do documento:** {texto_sem_nomes(data or 'desconhecida', nomes)}",
+        f"- **Arquivo:** {texto_sem_nomes(arquivo or '', nomes)}",
+        f"- **Hash (sha256):** {texto_sem_nomes(hash_ or '', nomes)}",
+        f"- **Submetido em:** {texto_sem_nomes(submetido_em or 'desconhecido', nomes)}",
         f"- **Exclusão do original:** {_data_exclusao(submetido_em, exclusao_em)} "
         f"(TTL de {RETENCAO_BRUTO_DIAS} dias)",
         "",
@@ -216,7 +216,7 @@ def montar_corpo_pr(
         injecao = "sim" if classificacao.get("injecao") else "não"
         sinais = classificacao.get("sinais") or []
         linhas.append(
-            f"- **Resultado:** {_texto_seguro(classificacao.get('resultado') or 'ok', nomes)}"
+            f"- **Resultado:** {texto_sem_nomes(classificacao.get('resultado') or 'ok', nomes)}"
         )
         linhas.append(f"- **Injeção detectada:** {injecao}")
         linhas.append(f"- **Sinais:** {len(sinais)}")
@@ -360,7 +360,7 @@ def _emitir_resultado(
 
 
 def _restaurar_publicacao(base, snapshot_wiki, manifesto_original, derivado):
-    _restaurar_wiki(base, snapshot_wiki)
+    restaurar_wiki(base, snapshot_wiki)
     (Path(base) / "fontes/manifest.json").write_text(
         manifesto_original, encoding="utf-8"
     )
@@ -424,7 +424,7 @@ def publicar(
         }
 
     fonte = validar_fonte(fonte)
-    ids = _ids_existentes(base, existentes)
+    ids = ids_existentes(base, existentes)
     if source_id is None:
         source_id = gerar_source_id(
             fonte["tipo"], fonte["data"], ids, fonte["texto"], sufixo_sempre=True
@@ -447,7 +447,7 @@ def publicar(
             manifesto=manifesto_atual,
             jobs=jobs,
         )
-    snapshot_wiki = _snapshot_wiki(base)
+    snapshot_wiki = copiar_wiki(base)
     manifesto_original = (base / "fontes/manifest.json").read_text(encoding="utf-8")
 
     try:
@@ -509,8 +509,8 @@ def publicar(
         from caex.conhecimento.lint import revisar
 
         lint = revisar
-    resultado_lint = _normalizar_lint(lint(base))
-    erros_lint = _erros_de_lint(resultado_lint, source_id)
+    resultado_lint = normalizar_lint(lint(base))
+    erros_lint = erros_de_lint(resultado_lint, source_id)
     if erros_lint:
         _restaurar_publicacao(
             base, snapshot_wiki, manifesto_original, publicacao["arquivo"]

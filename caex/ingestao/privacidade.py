@@ -7,7 +7,7 @@ import re
 from caex.comum import caminhos
 from caex.ingestao.config import DOMINIO_INSTITUCIONAL, PII_REGEX, PREFILTRO
 from caex.ingestao.erros import ErroApi, ErroResposta
-from caex.ingestao.gemini import _carregar_resposta, chamar_gemini_json
+from caex.ingestao.gemini import ler_json_da_resposta, chamar_gemini_json
 
 
 # Contrato JSON do classificador de triagem (injecao, sinais, nomes).
@@ -68,7 +68,7 @@ def _textos_unicos(valor, campo):
     return itens
 
 
-def _validar_classificacao(dados):
+def validar_classificacao(dados):
     """Valida o contrato do classificador e devolve só os campos conhecidos."""
     if not isinstance(dados.get("injecao"), bool):
         raise ErroResposta("'injecao' precisa ser booleano")
@@ -91,7 +91,7 @@ def classificar(titulo, texto, chamar_modelo=None):
 
     prompt = montar_prompt_classificador(titulo, texto)
     resposta = chamar_modelo(prompt)
-    return _validar_classificacao(_carregar_resposta(resposta))
+    return validar_classificacao(ler_json_da_resposta(resposta))
 
 
 MARCADOR_NOME = "[nome removido]"
@@ -139,7 +139,7 @@ def remover_nomes(texto, nomes=None):
     return texto
 
 
-def _substituir_com_contagem(texto, nomes):
+def substituir_nomes_contando(texto, nomes):
     """Substitui por palavra inteira, como `contem_nome`: `Ana` não toca `Anabela`."""
     total = 0
     for nome in _nomes_ordenados(nomes):
@@ -154,12 +154,12 @@ def substituir_nomes(texto, nomes):
     A comparação é sensível a maiúsculas e por palavra inteira: `Rosa` vira
     `[nome removido]`, mas `camiseta rosa` e `Rosaflor` não mudam.
     """
-    return _substituir_com_contagem(texto, nomes)[0]
+    return substituir_nomes_contando(texto, nomes)[0]
 
 
 def contar_substituicoes(texto, nomes):
     """Quantidade de ocorrências exatas substituídas por `substituir_nomes`."""
-    return _substituir_com_contagem(texto, nomes)[1]
+    return substituir_nomes_contando(texto, nomes)[1]
 
 
 def _resultado_triagem(
@@ -268,6 +268,6 @@ def sanitizar_titulo(titulo, nomes=None):
     return texto or "Fonte sem título"
 
 
-def _texto_seguro(valor, nomes=None):
+def texto_sem_nomes(valor, nomes=None):
     """Normaliza um texto para o corpo do PR e remove nomes por segurança."""
     return remover_nomes(" ".join(str(valor or "").split()), nomes)
