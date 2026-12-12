@@ -1,12 +1,10 @@
 """Testes das funções puras e da aplicação de operações do ingest."""
 
-import hashlib
 import json
 import tempfile
 import unittest
-from pathlib import Path
 
-import ingerir
+from caex.ingestao import ingerir
 from tests.support import criar_repo, fonte
 
 VAZIO_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"

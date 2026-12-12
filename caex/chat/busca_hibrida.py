@@ -18,10 +18,11 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
-import vetores as emb
-from vetores import ErroEmbedding  # noqa: F401  (as ferramentas usam busca_hibrida.ErroEmbedding)
+from caex.chat import vetores as emb
+from caex.chat.vetores import ErroEmbedding  # noqa: F401  (as ferramentas usam busca_hibrida.ErroEmbedding)
+from caex.comum import caminhos
 
-ROOT = Path(__file__).resolve().parent
+ROOT = caminhos.CONHECIMENTO
 ARQUIVO_VETORES = "indice/vetores.json"
 
 INDICE = "wiki/index.md"

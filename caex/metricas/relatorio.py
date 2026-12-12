@@ -18,7 +18,7 @@ from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
 
-import ingerir
+from caex.ingestao import ingerir
 
 LIMITE_LACUNAS = 50
 LIMITE_CARACTERES = 300

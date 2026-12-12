@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import ingerir
+from caex.ingestao import ingerir
 from tests.support import criar_repo, fonte
 from tests.test_guardrails import registrar_fonte
 

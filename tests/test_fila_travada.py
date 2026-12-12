@@ -7,11 +7,10 @@ Cobre os dois caminhos do achado A1 da revisão:
 """
 import unittest
 from datetime import timedelta
-from uuid import uuid4
 
-import config_ingestao
-import db as db_real
-import fila_ingest
+from caex.ingestao import config as config_ingestao
+from caex.banco import db as db_real
+from caex.ingestao.site import fila_ingest
 from tests.test_worker import AGORA, BaseWorker, FakeDB, classificador_limpo, criar_job
 
 

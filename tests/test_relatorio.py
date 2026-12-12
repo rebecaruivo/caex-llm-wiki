@@ -1,7 +1,7 @@
 """Relatório semanal: lógica pura, sem banco nem rede."""
 import unittest
 
-import relatorio
+from caex.metricas import relatorio
 
 
 def mensagem(pergunta, fontes=(), **campos):

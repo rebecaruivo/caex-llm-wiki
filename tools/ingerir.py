@@ -20,14 +20,14 @@ import traceback
 from pathlib import Path
 from uuid import UUID
 
-RAIZ = Path(__file__).resolve().parents[1]
-if str(RAIZ) not in sys.path:
-    sys.path.insert(0, str(RAIZ))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import db  # noqa: E402
-import ingerir  # noqa: E402
-import notificacoes  # noqa: E402
-import tempo  # noqa: E402
+from caex.comum import caminhos  # noqa: E402
+
+from caex.banco import db  # noqa: E402
+from caex.ingestao import ingerir  # noqa: E402
+from caex.ingestao.site import notificacoes  # noqa: E402
+from caex.comum import tempo  # noqa: E402
 
 
 def _agora():
@@ -157,7 +157,7 @@ def _falhar_por_erro_inesperado(job_id, db_mod, notificar, agora, erro):
 def _executar_job(
     job_id,
     *,
-    raiz=RAIZ,
+    raiz=caminhos.CONHECIMENTO,
     db_mod=None,
     chamar_classificador=None,
     chamar_compilador=None,
@@ -447,7 +447,7 @@ def _imprimir(resultado):
 
 
 def _modelos_padrao(modelo):
-    from oraculo import carregar_env
+    from caex.chat.oraculo import carregar_env
 
     carregar_env()
 
@@ -481,7 +481,7 @@ def construir_parser():
     parser.add_argument("--texto", help="texto integral da fonte")
     parser.add_argument("--texto-arquivo", help="arquivo com o texto da fonte")
     parser.add_argument(
-        "--wiki", default=str(RAIZ), help="raiz do repositório/wiki (padrão: este repositório)"
+        "--wiki", default=str(caminhos.CONHECIMENTO), help="pasta com wiki/ e fontes/ (padrão: conhecimento/ deste repositório)"
     )
     parser.add_argument(
         "--liberado-pela-gestao",

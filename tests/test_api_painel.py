@@ -1,9 +1,9 @@
 """Rota e página do painel, com banco falso."""
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
-import app
+from caex.api import main as app
+from caex.comum import caminhos
 
 
 class FakeDB:
@@ -51,9 +51,9 @@ class PainelTest(unittest.TestCase):
         self.assertEqual(erro.exception.status_code, 503)
 
     def test_pagina_existe_e_nao_usa_innerhtml(self):
-        caminhos = [rota.path for rota in app.app.routes]
-        self.assertIn("/painel", caminhos)
-        html = (Path(app.RAIZ) / "static/painel.html").read_text(encoding="utf-8")
+        rotas = [rota.path for rota in app.app.routes]
+        self.assertIn("/painel", rotas)
+        html = (caminhos.WEB / "painel.html").read_text(encoding="utf-8")
         self.assertNotIn("innerHTML", html)
         self.assertIn('aria-current="page">Painel', html)
 

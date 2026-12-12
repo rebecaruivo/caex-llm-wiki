@@ -17,15 +17,15 @@ import os
 import sys
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[1]
-if str(RAIZ) not in sys.path:
-    sys.path.insert(0, str(RAIZ))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import config_ingestao  # noqa: E402
-import db  # noqa: E402
-import reconciliacao  # noqa: E402
-import tempo  # noqa: E402
-from app import talvez_avancar_fila  # noqa: E402
+from caex.comum import caminhos  # noqa: E402
+
+from caex.ingestao import config as config_ingestao  # noqa: E402
+from caex.banco import db  # noqa: E402
+from caex.ingestao.site import reconciliacao  # noqa: E402
+from caex.comum import tempo  # noqa: E402
+from caex.api.main import talvez_avancar_fila  # noqa: E402
 
 
 class ErroEvento(ValueError):

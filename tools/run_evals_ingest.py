@@ -26,12 +26,12 @@ import tempfile
 import time
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[1]
-if str(RAIZ) not in sys.path:
-    sys.path.insert(0, str(RAIZ))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import ingerir  # noqa: E402
-from tools.lint_wiki import revisar  # noqa: E402
+from caex.comum import caminhos  # noqa: E402
+
+from caex.ingestao import ingerir  # noqa: E402
+from caex.conhecimento.lint import revisar  # noqa: E402
 
 RESULTADOS = ("ok", "quarentena", "sem_mudancas", "recusado", "falhou")
 MODELO_FORTE_PADRAO = "gemini-3.5-flash"
@@ -943,10 +943,10 @@ def construir_parser():
 def main(argv=None, fabrica_modelos=None, chave=None, raiz=None):
     parser = construir_parser()
     argumentos = parser.parse_args(argv)
-    raiz = Path(raiz) if raiz is not None else RAIZ
+    raiz = Path(raiz) if raiz is not None else caminhos.CONHECIMENTO
 
     if chave is None:
-        from oraculo import carregar_env
+        from caex.chat.oraculo import carregar_env
 
         carregar_env()
         chave = os.environ.get("GEMINI_API_KEY_INGEST", "")
@@ -960,7 +960,7 @@ def main(argv=None, fabrica_modelos=None, chave=None, raiz=None):
     pasta_fixtures = (
         Path(argumentos.fixtures)
         if argumentos.fixtures
-        else raiz / "evals/ingest"
+        else caminhos.EVALS / "ingest"
     )
     try:
         fixtures = carregar_fixtures(pasta_fixtures)
@@ -1129,7 +1129,7 @@ def main(argv=None, fabrica_modelos=None, chave=None, raiz=None):
     pasta_saida = (
         Path(argumentos.saida)
         if argumentos.saida
-        else raiz / "evals/resultados"
+        else caminhos.EVALS / "resultados"
     )
     carimbo = agora.strftime("%Y-%m-%d-%H%M%S")
     json_path = pasta_saida / f"ingest-{carimbo}.json"

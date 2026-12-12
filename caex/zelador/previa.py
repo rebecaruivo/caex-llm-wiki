@@ -18,9 +18,10 @@ import re
 from datetime import date
 from pathlib import Path
 
-from oraculo import ler_frontmatter
+from caex.chat.oraculo import ler_frontmatter
+from caex.comum import caminhos
 
-ROOT = Path(__file__).resolve().parent
+ROOT = caminhos.CONHECIMENTO
 ARQUIVO_TAREFAS = "zelador/tarefas.json"
 DIAS_RASCUNHO = 30
 FORA = {"wiki/index.md", "wiki/log.md", "wiki/pendencias.md"}
@@ -99,7 +100,7 @@ def lacunas(paginas):
 
 def fontes(paginas, raiz=ROOT):
     """Fonte com uso "wiki" no manifesto que nenhuma página cita."""
-    manifesto = json.loads((Path(raiz) / "sources/manifest.json").read_text(encoding="utf-8"))
+    manifesto = json.loads((Path(raiz) / "fontes/manifest.json").read_text(encoding="utf-8"))
     citadas = {c for p in paginas.values() for c in CITACAO.findall(p["texto"])}
     return [tarefa("fontes", f["arquivo"], "Fonte sem página", f"{f['id']} ({f['titulo']}) não é citada por nenhuma página.")
             for f in manifesto["fontes"] if f.get("uso") == "wiki" and f["id"] not in citadas]

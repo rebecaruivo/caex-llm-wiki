@@ -1,10 +1,14 @@
 .env
-__pycache__/
 .venv/
+__pycache__/
+.pytest_cache/
+.vercel
 registros.jsonl
 .cursor/skills/
 .agents/
 .claude/
 skills-lock.json
+
+# Estado local: nunca vai para o git
+/zelador/
 evals/busca/.cache-vetores.json
-zelador/

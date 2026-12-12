@@ -11,10 +11,13 @@ import sys
 import unicodedata
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from oraculo import MODELO_PADRAO, ErroApi, carregar_env, carregar_prompt_reescrita, reescrever  # noqa: E402
+from caex.comum import caminhos  # noqa: E402
+
+ROOT = caminhos.RAIZ
+
+from caex.chat.oraculo import MODELO_PADRAO, ErroApi, carregar_env, carregar_prompt_reescrita, reescrever  # noqa: E402
 
 
 def normalizar(texto):
@@ -45,7 +48,7 @@ def main():
         return 1
     modelo = os.environ.get("GEMINI_MODEL", MODELO_PADRAO)
     prompt = carregar_prompt_reescrita()
-    testes = json.loads((ROOT / "evals/reescrita.json").read_text(encoding="utf-8"))
+    testes = json.loads((caminhos.EVALS / "reescrita.json").read_text(encoding="utf-8"))
 
     resultados, aprovados = [], 0
     for teste in testes:
@@ -63,7 +66,7 @@ def main():
         resultados.append({**teste, "reescrita": reescrita, "aprovado": ok, "falhas": falhas})
 
     print(f"\n{aprovados}/{len(testes)} aprovados · modelo {modelo}")
-    pasta = ROOT / "evals/resultados"
+    pasta = caminhos.EVALS / "resultados"
     pasta.mkdir(parents=True, exist_ok=True)
     carimbo = datetime.datetime.now().strftime("%Y-%m-%d-%H%M%S")
     destino = pasta / f"reescrita-{carimbo}.json"

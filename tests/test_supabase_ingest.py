@@ -2,7 +2,7 @@
 import unittest
 from pathlib import Path
 
-SQL = Path(__file__).resolve().parents[1] / "supabase" / "ingest.sql"
+SQL = Path(__file__).resolve().parents[1] / "caex" / "banco" / "sql" / "ingest.sql"
 
 
 class TestMigracaoIngest(unittest.TestCase):

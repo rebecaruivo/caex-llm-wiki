@@ -3,7 +3,7 @@
 import json
 import unittest
 
-import ingerir
+from caex.ingestao import ingerir
 
 
 class PrefiltroTest(unittest.TestCase):

@@ -3,7 +3,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-import notificacoes
+from caex.ingestao.site import notificacoes
 
 
 class RespostaFalsa:

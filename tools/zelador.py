@@ -10,9 +10,10 @@ import sys
 from datetime import date
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import zelador  # noqa: E402
+from caex.comum import caminhos  # noqa: E402
+from caex.zelador import previa as zelador  # noqa: E402
 
 
 def main():
@@ -21,11 +22,11 @@ def main():
     parser.add_argument("--dias", type=int, default=zelador.DIAS_RASCUNHO, help="dias até um rascunho contar como parado")
     args = parser.parse_args()
     tarefas = zelador.ciclo(zelador.ROOT, args.hoje, args.dias)
-    arquivo = zelador.salvar(tarefas, zelador.ROOT, args.hoje)
+    arquivo = zelador.salvar(tarefas, caminhos.RAIZ, args.hoje)
     print(f"Ciclo de {args.hoje:%d/%m/%Y}: {len(tarefas)} tarefa(s), agentes: {', '.join(zelador.AGENTES)}\n")
     for t in tarefas:
         print(f"[{t['prioridade']}] {t['agente']} · {t['pagina']}\n    {t['titulo']}: {t['detalhe']}\n")
-    print(f"Salvo em {arquivo.relative_to(zelador.ROOT)}")
+    print(f"Salvo em {arquivo.relative_to(caminhos.RAIZ)}")
 
 
 if __name__ == "__main__":

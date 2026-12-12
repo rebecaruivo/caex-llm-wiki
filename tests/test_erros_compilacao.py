@@ -9,7 +9,7 @@ import json
 import tempfile
 import unittest
 
-import ingerir
+from caex.ingestao import ingerir
 from tests.support import criar_repo, fonte
 from tests.test_guardrails import registrar_fonte
 from tests.test_worker import BaseWorker, criar_job

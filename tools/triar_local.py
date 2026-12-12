@@ -13,11 +13,11 @@ import json
 import sys
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[1]
-if str(RAIZ) not in sys.path:
-    sys.path.insert(0, str(RAIZ))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import ingerir  # noqa: E402
+from caex.comum import caminhos  # noqa: E402
+
+from caex.ingestao import ingerir  # noqa: E402
 
 
 def _ler_fonte(argumentos):
@@ -89,7 +89,7 @@ def main(argv=None, chamar_modelo=None):
     argumentos = parser.parse_args(argv)
 
     if chamar_modelo is None:
-        from oraculo import carregar_env
+        from caex.chat.oraculo import carregar_env
 
         carregar_env()
 

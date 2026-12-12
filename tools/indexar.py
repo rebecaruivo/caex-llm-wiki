@@ -11,11 +11,11 @@ import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import busca_hibrida  # noqa: E402
-import vetores  # noqa: E402
-from oraculo import carregar_env  # noqa: E402
+from caex.chat import busca_hibrida  # noqa: E402
+from caex.chat import vetores  # noqa: E402
+from caex.chat.oraculo import carregar_env  # noqa: E402
 
 
 def main():

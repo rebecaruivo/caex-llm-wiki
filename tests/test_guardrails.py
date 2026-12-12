@@ -3,11 +3,10 @@
 import json
 import tempfile
 import unittest
-from pathlib import Path
 
-import ingerir
+from caex.ingestao import ingerir
 from tests.support import criar_repo, fonte
-from tools.lint_wiki import revisar
+from caex.conhecimento.lint import revisar
 
 
 def registrar_fonte(
@@ -16,9 +15,9 @@ def registrar_fonte(
     tipo="ata",
     autoridade="ca-deliberativa",
     data="2030-04-10",
-    arquivo="sources/atas/ata.md",
+    arquivo="fontes/atas/ata.md",
 ):
-    caminho = raiz / "sources/manifest.json"
+    caminho = raiz / "fontes/manifest.json"
     manifesto = json.loads(caminho.read_text(encoding="utf-8"))
     manifesto["fontes"].append(
         {

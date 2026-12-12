@@ -3,12 +3,11 @@ import json
 import os
 import unittest
 from datetime import datetime, timedelta, timezone
-from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
 
-import app
-import github_ingest
+from caex.api import main as app
+from caex.ingestao.site import github_ingest
 
 
 def iso(momento):

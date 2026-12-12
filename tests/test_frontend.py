@@ -9,13 +9,13 @@ from uuid import uuid4
 
 from fastapi.responses import FileResponse
 
-import app
-import config_ingestao
-import db
-import ingerir
+from caex.api import main as app
+from caex.ingestao import config as config_ingestao
+from caex.banco import db
+from caex.ingestao import ingerir
 
 RAIZ = Path(__file__).resolve().parents[1]
-STATIC = RAIZ / "static"
+STATIC = RAIZ / "web"
 
 
 class FakeRequest:

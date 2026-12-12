@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import ingerir
+from caex.ingestao import ingerir
 from tests.support import criar_repo
 from tools import run_evals_ingest as runner
 

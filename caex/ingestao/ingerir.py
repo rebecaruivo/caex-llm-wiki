@@ -18,7 +18,7 @@ from collections.abc import Iterable
 from datetime import date, timedelta
 from pathlib import Path
 
-from config_ingestao import (  # noqa: F401  (re-exportado para consumidores)
+from caex.ingestao.config import (  # noqa: F401  (re-exportado para consumidores)
     AUTORIDADE_POR_TIPO,
     DOMINIO_INSTITUCIONAL,
     MAX_BYTES,
@@ -32,9 +32,9 @@ from config_ingestao import (  # noqa: F401  (re-exportado para consumidores)
     TIPOS,
 )
 
-import tempo
+from caex.comum import tempo
+from caex.comum import caminhos
 
-ROOT = Path(__file__).resolve().parent
 BASE_URL = os.environ.get("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta")
 CITACAO = re.compile(r"\[fonte: ([A-Z0-9-]+)\]")
 FONTES_VALIDAS_PLACEHOLDER = "{{fontes_validas}}"
@@ -348,7 +348,7 @@ def validar_fonte(fonte):
 
 def carregar_manifesto(raiz):
     """Lê o manifesto de fontes da raiz informada."""
-    return json.loads((Path(raiz) / "sources/manifest.json").read_text(encoding="utf-8"))
+    return json.loads((Path(raiz) / "fontes/manifest.json").read_text(encoding="utf-8"))
 
 
 def ids_manifesto(raiz):
@@ -382,7 +382,7 @@ def montar_contexto_numerado(raiz):
 
 def montar_prompt_compilador(fonte, source_id, contexto, fontes_validas, erros=None):
     """Preenche o prompt do compilador sem reinterpretar o texto da fonte."""
-    template = (ROOT / "prompts/compilador.md").read_text(encoding="utf-8")
+    template = caminhos.prompt("compilador")
     valores = {
         "{{fonte_id}}": source_id,
         "{{fonte_tipo}}": fonte["tipo"],
@@ -426,7 +426,7 @@ def _carregar_resposta(texto):
 
 def montar_prompt_classificador(titulo, texto):
     """Preenche o prompt do classificador tratando título e texto como dado."""
-    template = (ROOT / "prompts/classificador-ingest.md").read_text(encoding="utf-8")
+    template = caminhos.prompt("classificador-ingest")
     template = template.replace("{{fonte_titulo}}", str(titulo))
     return template.replace("{{fonte_texto}}", str(texto))
 
@@ -1064,7 +1064,7 @@ def _erros_de_lint(resultado, source_id):
 
 def _erros_lint(raiz, source_id, lint=None):
     if lint is None:
-        from tools.lint_wiki import revisar
+        from caex.conhecimento.lint import revisar
 
         lint = revisar
     return _erros_de_lint(_normalizar_lint(lint(raiz)), source_id)
@@ -1790,7 +1790,7 @@ def arquivo_fonte_derivada(source_id, tipo):
     """Caminho relativo da fonte derivada para o tipo informado."""
     if tipo not in PASTA_POR_TIPO:
         raise ErroFonte(f"tipo inválido para fonte derivada: {tipo!r}")
-    return f"sources/{PASTA_POR_TIPO[tipo]}/{source_id}.md"
+    return f"fontes/{PASTA_POR_TIPO[tipo]}/{source_id}.md"
 
 
 def entrada_manifesto(
@@ -1859,7 +1859,7 @@ def preparar_publicacao(
     fontes.append(entrada)
     if isinstance(submetido_em, str) and len(submetido_em) >= 10:
         manifesto["atualizado_em"] = submetido_em[:10]
-    (raiz / "sources/manifest.json").write_text(
+    (raiz / "fontes/manifest.json").write_text(
         json.dumps(manifesto, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
@@ -2167,7 +2167,7 @@ def _emitir_resultado(
 
 def _restaurar_publicacao(raiz, snapshot_wiki, manifesto_original, derivado):
     _restaurar_wiki(raiz, snapshot_wiki)
-    (Path(raiz) / "sources/manifest.json").write_text(
+    (Path(raiz) / "fontes/manifest.json").write_text(
         manifesto_original, encoding="utf-8"
     )
     caminho = Path(raiz) / derivado
@@ -2254,7 +2254,7 @@ def publicar(
             jobs=jobs,
         )
     snapshot_wiki = _snapshot_wiki(raiz)
-    manifesto_original = (raiz / "sources/manifest.json").read_text(encoding="utf-8")
+    manifesto_original = (raiz / "fontes/manifest.json").read_text(encoding="utf-8")
 
     try:
         compilacao = compilar(
@@ -2312,7 +2312,7 @@ def publicar(
         hash_=hash_,
     )
     if lint is None:
-        from tools.lint_wiki import revisar
+        from caex.conhecimento.lint import revisar
 
         lint = revisar
     resultado_lint = _normalizar_lint(lint(raiz))

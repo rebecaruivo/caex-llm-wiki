@@ -3,7 +3,7 @@ import json
 import unittest
 from datetime import datetime, timezone
 
-import app
+from caex.api import main as app
 from tools import ingest_pr_fechado as fechar
 
 
