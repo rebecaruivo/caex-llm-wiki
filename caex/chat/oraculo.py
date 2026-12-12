@@ -12,6 +12,7 @@ import unicodedata
 import urllib.error
 import urllib.request
 from caex.comum import caminhos
+from caex.conhecimento.leitura import fontes_citaveis, ler_frontmatter
 
 ROOT = caminhos.CONHECIMENTO
 BASE_URL = os.environ.get("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta")
@@ -85,8 +86,7 @@ def carregar_prompt():
 
 def ids_validos():
     """IDs que o oráculo pode citar: fontes do manifesto que não estão em quarentena."""
-    manifesto = json.loads((ROOT / "fontes/manifest.json").read_text(encoding="utf-8"))
-    return {f["id"] for f in manifesto["fontes"] if f["uso"] == "wiki"}
+    return {f["id"] for f in fontes_citaveis(ROOT)}
 
 
 def citacoes_invalidas(resposta, validos):
@@ -116,24 +116,6 @@ def responder(pergunta, chave, modelo, modelo_prompt=None, wiki=None, validos=No
     }
 
 
-def ler_frontmatter(texto):
-    """Lê o bloco entre --- no topo de uma página e devolve um dicionário."""
-    if not texto.startswith("---"):
-        return {}
-    bloco = texto.split("---", 2)[1]
-    dados = {}
-    for linha in bloco.strip().splitlines():
-        if ":" not in linha:
-            continue
-        chave, valor = (parte.strip() for parte in linha.split(":", 1))
-        if valor.startswith("[") and valor.endswith("]"):
-            valor = [item.strip() for item in valor[1:-1].split(",") if item.strip()]
-        elif valor == "null":
-            valor = None
-        dados[chave] = valor
-    return dados
-
-
 def resumo_wiki():
     """Descreve o que a wiki cobre, o que falta e as fontes, a partir dos arquivos."""
     paginas = []
@@ -155,11 +137,9 @@ def resumo_wiki():
         trecho = pendencias.split("## Documentos faltando", 1)[1].split("\n## ", 1)[0]
         faltando = [linha.split("]", 1)[1].strip() for linha in trecho.splitlines() if linha.startswith("- [ ]")]
 
-    manifesto = json.loads((ROOT / "fontes/manifest.json").read_text(encoding="utf-8"))
     fontes = [
         {"id": f["id"], "titulo": f["titulo"], "tipo": f["tipo"], "data": f["data"], "arquivo": f["arquivo"]}
-        for f in manifesto["fontes"]
-        if f["uso"] == "wiki"
+        for f in fontes_citaveis(ROOT)
     ]
     datas = [p["atualizado_em"] for p in paginas if p["atualizado_em"]]
     return {

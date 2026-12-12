@@ -1,16 +1,15 @@
 """Manifesto das fontes (conhecimento/fontes/manifest.json): IDs, hashes, validação e registro de fontes.
 """
 import hashlib
-import json
 import re
 import unicodedata
 from collections.abc import Iterable
 from datetime import date
-from pathlib import Path
 
 from caex.ingestao.config import AUTORIDADE_POR_TIPO, MAX_BYTES, PASTA_POR_TIPO, PREFIXO_POR_TIPO, TIPOS
 from caex.ingestao.erros import ErroFonte
 from caex.ingestao.privacidade import detectar_pii, sanitizar_titulo, substituir_nomes
+from caex.conhecimento.leitura import ler_manifesto
 
 
 # Hierarquia de autoridade da especificação §7.4.
@@ -81,7 +80,7 @@ def validar_fonte(fonte):
 
 def carregar_manifesto(base):
     """Lê o manifesto de fontes da base informada."""
-    return json.loads((Path(base) / "fontes/manifest.json").read_text(encoding="utf-8"))
+    return ler_manifesto(base)
 
 
 def ids_manifesto(base):

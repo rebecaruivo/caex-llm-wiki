@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 
 from caex.comum import caminhos
+from caex.conhecimento.leitura import ler_manifesto
 
 CITACAO = re.compile(r"\[fonte: ([A-Z0-9-]+)\]")
 LINK = re.compile(r"\[[^\]]+\]\(([^)#]+\.md)\)")
@@ -39,7 +40,7 @@ def revisar(base, perguntas=None):
     def erro(pagina, problema, detalhe, acao, mensagem):
         erros.append(item("erro", pagina, problema, detalhe, acao, mensagem))
 
-    manifesto = json.loads((base / "fontes/manifest.json").read_text(encoding="utf-8"))
+    manifesto = ler_manifesto(base)
     fontes = {f["id"]: f for f in manifesto["fontes"]}
     for fonte in fontes.values():
         if not (base / fonte["arquivo"]).exists():
