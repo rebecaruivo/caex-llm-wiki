@@ -1,7 +1,7 @@
 """Relatório semanal: lógica pura, sem banco nem rede."""
 import unittest
 
-import relatorio
+from caex.metricas import relatorio
 
 
 def mensagem(pergunta, fontes=(), **campos):
@@ -141,7 +141,7 @@ class WikiTest(unittest.TestCase):
         dados = relatorio.montar_relatorio(
             [{"pergunta": "Qual é o quórum?", "fontes": []}],
             [{"titulo": "Ata <b>X</b>", "status": "publicado", "pr_url": "javascript:alert(1)"}],
-            "INICIO", "2030-04-19T12:00:00+00:00", raiz=self.raiz,
+            "INICIO", "2030-04-19T12:00:00+00:00", base=self.raiz,
         )
         fatos = dados["html_fatos"]
         self.assertIn("Ata &lt;b&gt;X&lt;/b&gt;", fatos)
@@ -193,7 +193,7 @@ class OQueMudouTest(unittest.TestCase):
     def test_email_mostra_o_que_mudou_e_avisos_no_topo(self):
         dados = relatorio.montar_relatorio(
             [], [{"titulo": "Ata de 20/04", "status": "publicado", "source_id": "ATA-B"}],
-            "INICIO", "2030-04-19T12:00:00+00:00", raiz=self.raiz,
+            "INICIO", "2030-04-19T12:00:00+00:00", base=self.raiz,
         )
         fatos = dados["html_fatos"]
         self.assertLess(fatos.index("Avisos da semana"), fatos.index("Atas e documentos"))
@@ -205,7 +205,7 @@ class OQueMudouTest(unittest.TestCase):
     def test_fonte_sem_linhas_na_wiki_avisa(self):
         dados = relatorio.montar_relatorio(
             [], [{"titulo": "Ata X", "status": "publicado", "source_id": "ATA-Z"}],
-            "INICIO", "2030-04-19T12:00:00+00:00", raiz=self.raiz,
+            "INICIO", "2030-04-19T12:00:00+00:00", base=self.raiz,
         )
         self.assertIn("não foram encontradas na wiki", dados["html_fatos"])
 

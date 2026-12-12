@@ -7,7 +7,7 @@ erro. Os números saem prontos: a página só desenha.
 """
 import re
 from collections import Counter
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 FUSO = ZoneInfo("America/Sao_Paulo")
@@ -28,6 +28,7 @@ def _dia_local(instante):
 
 
 def inicio_da_semana(dia):
+    """Segunda-feira da semana do dia."""
     return dia - timedelta(days=dia.weekday())
 
 

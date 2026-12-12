@@ -1,12 +1,18 @@
 """Testes das funções puras e da aplicação de operações do ingest."""
 
-import hashlib
 import json
 import tempfile
 import unittest
-from pathlib import Path
 
-import ingerir
+from caex.ingestao import compilador
+
+from caex.ingestao import config as config_ingestao
+
+from caex.ingestao import erros
+
+from caex.ingestao import manifesto
+
+from caex.ingestao import privacidade
 from tests.support import criar_repo, fonte
 
 VAZIO_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -14,51 +20,51 @@ VAZIO_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 
 class NormalizacaoTest(unittest.TestCase):
     def test_colapsa_espacos_e_minusculas(self):
-        self.assertEqual(ingerir.normalizar("  Olá\n\tMUNDO  "), "olá mundo")
+        self.assertEqual(manifesto.normalizar("  Olá\n\tMUNDO  "), "olá mundo")
 
     def test_aplica_nfc(self):
-        self.assertEqual(ingerir.normalizar("e\u0301"), "é")
+        self.assertEqual(manifesto.normalizar("e\u0301"), "é")
 
     def test_hash_ignora_variacoes_de_espaco_e_caixa(self):
-        self.assertEqual(ingerir.hash_conteudo("Olá  MUNDO"), ingerir.hash_conteudo(" olá mundo "))
+        self.assertEqual(manifesto.hash_conteudo("Olá  MUNDO"), manifesto.hash_conteudo(" olá mundo "))
 
     def test_hash_de_texto_vazio_tem_valor_conhecido(self):
-        self.assertEqual(ingerir.hash_conteudo(""), VAZIO_SHA256)
+        self.assertEqual(manifesto.hash_conteudo(""), VAZIO_SHA256)
 
     def test_hash_de_linha_tem_quatro_hexadecimais(self):
-        valor = ingerir.hash_linha("---")
+        valor = compilador.hash_linha("---")
         self.assertRegex(valor, r"^[0-9a-f]{4}$")
-        self.assertNotEqual(valor, ingerir.hash_linha("id: exemplo"))
+        self.assertNotEqual(valor, compilador.hash_linha("id: exemplo"))
 
 
 class SourceIdTest(unittest.TestCase):
     def test_sem_colisao_usa_prefixo_e_data(self):
-        self.assertEqual(ingerir.gerar_source_id("ata", "2030-04-10", set()), "ATA-2030-04-10")
+        self.assertEqual(manifesto.gerar_source_id("ata", "2030-04-10", set()), "ATA-2030-04-10")
 
     def test_colisao_cresce_o_sufixo_6_8_10(self):
         base = "ATA-2030-04-10"
-        sid6 = ingerir.gerar_source_id("ata", "2030-04-10", {base}, "x")
+        sid6 = manifesto.gerar_source_id("ata", "2030-04-10", {base}, "x")
         self.assertRegex(sid6, r"^ATA-2030-04-10-[0-9A-F]{6}$")
         self.assertEqual(sid6, "ATA-2030-04-10-2D7116")
 
-        sid8 = ingerir.gerar_source_id("ata", "2030-04-10", {base, sid6}, "x")
+        sid8 = manifesto.gerar_source_id("ata", "2030-04-10", {base, sid6}, "x")
         self.assertRegex(sid8, r"^ATA-2030-04-10-[0-9A-F]{8}$")
         self.assertNotEqual(sid8, sid6)
 
-        sid10 = ingerir.gerar_source_id("ata", "2030-04-10", {base, sid6, sid8}, "x")
+        sid10 = manifesto.gerar_source_id("ata", "2030-04-10", {base, sid6, sid8}, "x")
         self.assertRegex(sid10, r"^ATA-2030-04-10-[0-9A-F]{10}$")
         self.assertNotIn(sid10, {base, sid6, sid8})
 
 
 class PiiTest(unittest.TestCase):
     def test_detecta_cpf(self):
-        self.assertIn("cpf", ingerir.detectar_pii("CPF 123.456.789-09"))
+        self.assertIn("cpf", privacidade.detectar_pii("CPF 123.456.789-09"))
 
     def test_detecta_ra(self):
-        self.assertIn("ra", ingerir.detectar_pii("RA 1234567 do aluno"))
+        self.assertIn("ra", privacidade.detectar_pii("RA 1234567 do aluno"))
 
     def test_detecta_telefone(self):
-        self.assertIn("telefone", ingerir.detectar_pii("Ligar para (11) 98765-4321"))
+        self.assertIn("telefone", privacidade.detectar_pii("Ligar para (11) 98765-4321"))
 
     def test_detecta_formatos_de_telefone(self):
         for texto in (
@@ -71,7 +77,7 @@ class PiiTest(unittest.TestCase):
             "987654321",
         ):
             with self.subTest(texto=texto):
-                self.assertIn("telefone", ingerir.detectar_pii(texto))
+                self.assertIn("telefone", privacidade.detectar_pii(texto))
 
     def test_numeros_comuns_em_ata_nao_sao_telefone(self):
         for texto in (
@@ -83,23 +89,23 @@ class PiiTest(unittest.TestCase):
             "Código 1234567890123.",
         ):
             with self.subTest(texto=texto):
-                self.assertNotIn("telefone", ingerir.detectar_pii(texto))
+                self.assertNotIn("telefone", privacidade.detectar_pii(texto))
 
     def test_detecta_email_nao_institucional(self):
-        self.assertIn("email", ingerir.detectar_pii("Contato: pessoa@gmail.com"))
+        self.assertIn("email", privacidade.detectar_pii("Contato: pessoa@gmail.com"))
 
     def test_aceita_email_institucional(self):
-        self.assertEqual(ingerir.detectar_pii("Contato: secretaria@example.edu"), [])
+        self.assertEqual(privacidade.detectar_pii("Contato: secretaria@example.edu"), [])
 
     def test_texto_comum_nao_tem_pii(self):
-        self.assertEqual(ingerir.detectar_pii("A assembleia aprovou o calendário."), [])
+        self.assertEqual(privacidade.detectar_pii("A assembleia aprovou o calendário."), [])
 
 
 class ContextoTest(unittest.TestCase):
     def test_contexto_tem_paginas_linhas_numeradas_e_hash(self):
         with tempfile.TemporaryDirectory() as tmp:
             raiz = criar_repo(tmp)
-            contexto = ingerir.montar_contexto_numerado(raiz)
+            contexto = compilador.montar_contexto_numerado(raiz)
         self.assertIn('<pagina caminho="wiki/processos/exemplo.md">', contexto)
         self.assertIn("L1 [hash=", contexto)
         self.assertIn(" id: exemplo", contexto)
@@ -122,7 +128,7 @@ class AplicarOperacoesTest(unittest.TestCase):
                 "texto": "Novo fato. [fonte: ATA-2030-03-10]",
             }
         ]
-        resultado = ingerir.aplicar_operacoes(self.raiz, operacoes, {"ATA-2030-03-10"})
+        resultado = compilador.aplicar_operacoes(self.raiz, operacoes, {"ATA-2030-03-10"})
         self.assertEqual(len(resultado["aplicadas"]), 1)
         texto = self.pagina.read_text(encoding="utf-8")
         self.assertIn("- Novo fato. [fonte: ATA-2030-03-10]", texto)
@@ -137,8 +143,8 @@ class AplicarOperacoesTest(unittest.TestCase):
                 "texto": "Fato sem fonte.",
             }
         ]
-        with self.assertRaises(ingerir.ErroOperacao):
-            ingerir.aplicar_operacoes(self.raiz, operacoes, {"ATA-2030-03-10"})
+        with self.assertRaises(erros.ErroOperacao):
+            compilador.aplicar_operacoes(self.raiz, operacoes, {"ATA-2030-03-10"})
         self.assertNotIn("Fato sem fonte.", self.pagina.read_text(encoding="utf-8"))
 
     def test_citacao_de_fonte_desconhecida_e_recusada(self):
@@ -150,13 +156,13 @@ class AplicarOperacoesTest(unittest.TestCase):
                 "texto": "Fato inventado. [fonte: ATA-9999-99-99]",
             }
         ]
-        with self.assertRaises(ingerir.ErroOperacao):
-            ingerir.aplicar_operacoes(self.raiz, operacoes, {"ATA-2030-03-10"})
+        with self.assertRaises(erros.ErroOperacao):
+            compilador.aplicar_operacoes(self.raiz, operacoes, {"ATA-2030-03-10"})
 
     def test_operacao_nao_suportada_e_recusada_com_erro_claro(self):
         operacoes = [{"tipo": "apagar_linha", "pagina": "wiki/processos/exemplo.md"}]
-        with self.assertRaises(ingerir.ErroOperacao) as erro:
-            ingerir.aplicar_operacoes(self.raiz, operacoes, {"ATA-2030-03-10"})
+        with self.assertRaises(erros.ErroOperacao) as erro:
+            compilador.aplicar_operacoes(self.raiz, operacoes, {"ATA-2030-03-10"})
         self.assertIn("apagar_linha", str(erro.exception))
         self.assertIn("não suportada", str(erro.exception))
 
@@ -170,14 +176,14 @@ class AplicarOperacoesTest(unittest.TestCase):
                 "secao": "O que as fontes dizem",
                 "linha": 16,
                 # Hash de outra linha: a sugestão de posição é descartada.
-                "hash": ingerir.hash_linha(linhas[0]),
+                "hash": compilador.hash_linha(linhas[0]),
                 "texto": "Novo fato. [fonte: ATA-2030-03-10]",
             }
         ]
-        ingerir.aplicar_operacoes(self.raiz, operacoes, {"ATA-2030-03-10"})
+        compilador.aplicar_operacoes(self.raiz, operacoes, {"ATA-2030-03-10"})
         depois = self.pagina.read_text(encoding="utf-8").splitlines()
         indice = depois.index("- Novo fato. [fonte: ATA-2030-03-10]")
-        self.assertEqual(ingerir._secao_da_linha(depois, indice + 1), "O que as fontes dizem")
+        self.assertEqual(compilador._secao_da_linha(depois, indice + 1), "O que as fontes dizem")
         self.assertEqual(len(depois), len(linhas) + 1)
 
     def test_hash_correto_aplica_apos_a_linha_referenciada(self):
@@ -189,11 +195,11 @@ class AplicarOperacoesTest(unittest.TestCase):
                 "pagina": "wiki/processos/exemplo.md",
                 "secao": "O que as fontes dizem",
                 "linha": indice + 1,
-                "hash": ingerir.hash_linha(linhas[indice]),
+                "hash": compilador.hash_linha(linhas[indice]),
                 "texto": "Novo fato. [fonte: ATA-2030-03-10]",
             }
         ]
-        ingerir.aplicar_operacoes(self.raiz, operacoes, {"ATA-2030-03-10"})
+        compilador.aplicar_operacoes(self.raiz, operacoes, {"ATA-2030-03-10"})
         novas = self.pagina.read_text(encoding="utf-8").splitlines()
         self.assertEqual(novas[indice + 1], "- Novo fato. [fonte: ATA-2030-03-10]")
 
@@ -205,8 +211,8 @@ class AplicarOperacoesTest(unittest.TestCase):
                 "texto": "x [fonte: ATA-2030-03-10]",
             }
         ]
-        with self.assertRaises(ingerir.ErroOperacao):
-            ingerir.aplicar_operacoes(self.raiz, operacoes, {"ATA-2030-03-10"})
+        with self.assertRaises(erros.ErroOperacao):
+            compilador.aplicar_operacoes(self.raiz, operacoes, {"ATA-2030-03-10"})
 
     def test_falha_em_uma_operacao_nao_grava_outra(self):
         operacoes = [
@@ -223,27 +229,27 @@ class AplicarOperacoesTest(unittest.TestCase):
                 "texto": "Sem fonte.",
             },
         ]
-        with self.assertRaises(ingerir.ErroOperacao):
-            ingerir.aplicar_operacoes(self.raiz, operacoes, {"ATA-2030-03-10"})
+        with self.assertRaises(erros.ErroOperacao):
+            compilador.aplicar_operacoes(self.raiz, operacoes, {"ATA-2030-03-10"})
         self.assertNotIn("Válida.", self.pagina.read_text(encoding="utf-8"))
 
 
 class FonteTest(unittest.TestCase):
     def test_rejeita_tipo_desconhecido(self):
-        with self.assertRaises(ingerir.ErroFonte):
-            ingerir.validar_fonte(fonte(tipo="oficio"))
+        with self.assertRaises(erros.ErroFonte):
+            manifesto.validar_fonte(fonte(tipo="oficio"))
 
     def test_rejeita_data_invalida(self):
-        with self.assertRaises(ingerir.ErroFonte):
-            ingerir.validar_fonte(fonte(data="2030-13-40"))
+        with self.assertRaises(erros.ErroFonte):
+            manifesto.validar_fonte(fonte(data="2030-13-40"))
 
     def test_rejeita_texto_acima_do_limite(self):
-        with self.assertRaises(ingerir.ErroFonte):
-            ingerir.validar_fonte(fonte(texto="a" * (ingerir.MAX_BYTES + 1)))
+        with self.assertRaises(erros.ErroFonte):
+            manifesto.validar_fonte(fonte(texto="a" * (config_ingestao.MAX_BYTES + 1)))
 
     def test_rejeita_pii(self):
-        with self.assertRaises(ingerir.ErroFonte):
-            ingerir.validar_fonte(fonte(texto="CPF 123.456.789-09"))
+        with self.assertRaises(erros.ErroFonte):
+            manifesto.validar_fonte(fonte(texto="CPF 123.456.789-09"))
 
 
 class CompilarTest(unittest.TestCase):
@@ -273,14 +279,14 @@ class CompilarTest(unittest.TestCase):
                 }
             )
 
-        resultado = ingerir.compilar(fonte(), self.raiz, modelo)
+        resultado = compilador.compilar(fonte(), self.raiz, modelo)
         self.assertEqual(resultado["source_id"], "ATA-2030-04-10")
         self.assertEqual(len(resultado["aplicadas"]), 1)
         self.assertIn("ATA-2030-04-10", (self.raiz / "wiki/processos/exemplo.md").read_text(encoding="utf-8"))
 
     def test_resposta_sem_json_vira_erro_claro(self):
-        with self.assertRaises(ingerir.ErroCompilacao) as erro:
-            ingerir.compilar(fonte(), self.raiz, lambda prompt: "não é json")
+        with self.assertRaises(erros.ErroCompilacao) as erro:
+            compilador.compilar(fonte(), self.raiz, lambda prompt: "não é json")
         self.assertEqual(erro.exception.motivo, "schema")
 
 

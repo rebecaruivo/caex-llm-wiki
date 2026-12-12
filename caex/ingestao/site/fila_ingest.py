@@ -10,12 +10,12 @@ import urllib.error
 import urllib.request
 from datetime import timedelta
 
-import config_ingestao
-import db as db_padrao
-import github_ingest
-import notificacoes
-from tempo import agora as agora_padrao
-from tempo import instante, iso_utc
+from caex.ingestao import config as config_ingestao
+from caex.banco import db as db_padrao
+from caex.ingestao.site import github_ingest
+from caex.ingestao.site import notificacoes
+from caex.comum.tempo import agora as agora_padrao
+from caex.comum.tempo import instante, iso_utc
 
 
 class ErroDispatch(Exception):

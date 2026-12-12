@@ -1,5 +1,5 @@
 -- Ingestão de fontes: jobs, fila, limites, eventos e hashes.
--- Rode uma vez no SQL Editor do Supabase, depois de `supabase/schema.sql`.
+-- Rode uma vez no SQL Editor do Supabase, depois de `caex/banco/sql/schema.sql`.
 
 -- Uma linha por envio. O UUID é a capacidade de acompanhamento.
 create table ingest_jobs (

@@ -11,9 +11,10 @@ import time
 import unicodedata
 import urllib.error
 import urllib.request
-from pathlib import Path
+from caex.comum import caminhos
+from caex.conhecimento.leitura import fontes_citaveis, ler_frontmatter
 
-ROOT = Path(__file__).resolve().parent
+ROOT = caminhos.CONHECIMENTO
 BASE_URL = os.environ.get("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta")
 MODELO_PADRAO = "gemini-3.5-flash-lite"
 CITACAO = re.compile(r"\[fonte: ([A-Z0-9-]+)\]")
@@ -26,7 +27,7 @@ class ErroApi(Exception):
 
 def carregar_env():
     """Lê o arquivo .env local, se existir. Na Vercel, as variáveis vêm do painel."""
-    arquivo = ROOT / ".env"
+    arquivo = caminhos.ARQUIVO_ENV
     if not arquivo.exists():
         return
     for linha in arquivo.read_text(encoding="utf-8").splitlines():
@@ -80,13 +81,13 @@ def montar_wiki():
 
 
 def carregar_prompt():
-    return (ROOT / "prompts/oraculo.md").read_text(encoding="utf-8")
+    """Texto de prompts/oraculo.md."""
+    return caminhos.prompt("oraculo")
 
 
 def ids_validos():
     """IDs que o oráculo pode citar: fontes do manifesto que não estão em quarentena."""
-    manifesto = json.loads((ROOT / "sources/manifest.json").read_text(encoding="utf-8"))
-    return {f["id"] for f in manifesto["fontes"] if f["uso"] == "wiki"}
+    return {f["id"] for f in fontes_citaveis(ROOT)}
 
 
 def citacoes_invalidas(resposta, validos):
@@ -95,6 +96,7 @@ def citacoes_invalidas(resposta, validos):
 
 
 def montar_prompt(pergunta, modelo_prompt, wiki):
+    """Prompt do oráculo com as páginas e a pergunta no lugar dos marcadores."""
     return modelo_prompt.replace("{{paginas}}", wiki).replace("{{pergunta}}", pergunta)
 
 
@@ -114,24 +116,6 @@ def responder(pergunta, chave, modelo, modelo_prompt=None, wiki=None, validos=No
         "fontes": sorted(set(CITACAO.findall(texto)) & validos),
         "citacoes_invalidas": citacoes_invalidas(texto, validos),
     }
-
-
-def ler_frontmatter(texto):
-    """Lê o bloco entre --- no topo de uma página e devolve um dicionário."""
-    if not texto.startswith("---"):
-        return {}
-    bloco = texto.split("---", 2)[1]
-    dados = {}
-    for linha in bloco.strip().splitlines():
-        if ":" not in linha:
-            continue
-        chave, valor = (parte.strip() for parte in linha.split(":", 1))
-        if valor.startswith("[") and valor.endswith("]"):
-            valor = [item.strip() for item in valor[1:-1].split(",") if item.strip()]
-        elif valor == "null":
-            valor = None
-        dados[chave] = valor
-    return dados
 
 
 def resumo_wiki():
@@ -155,11 +139,9 @@ def resumo_wiki():
         trecho = pendencias.split("## Documentos faltando", 1)[1].split("\n## ", 1)[0]
         faltando = [linha.split("]", 1)[1].strip() for linha in trecho.splitlines() if linha.startswith("- [ ]")]
 
-    manifesto = json.loads((ROOT / "sources/manifest.json").read_text(encoding="utf-8"))
     fontes = [
         {"id": f["id"], "titulo": f["titulo"], "tipo": f["tipo"], "data": f["data"], "arquivo": f["arquivo"]}
-        for f in manifesto["fontes"]
-        if f["uso"] == "wiki"
+        for f in fontes_citaveis(ROOT)
     ]
     datas = [p["atualizado_em"] for p in paginas if p["atualizado_em"]]
     return {
@@ -178,10 +160,12 @@ HISTORICO_MAXIMO = 3
 
 
 def carregar_prompt_reescrita():
-    return (ROOT / "prompts/reescrita.md").read_text(encoding="utf-8")
+    """Texto de prompts/reescrita.md."""
+    return caminhos.prompt("reescrita")
 
 
 def montar_prompt_reescrita(pergunta, anteriores, modelo_prompt):
+    """Prompt da reescrita com as perguntas anteriores e a pergunta nova."""
     valores = {
         "historico": "\n".join(f"- {h}" for h in anteriores),
         "pergunta": pergunta,

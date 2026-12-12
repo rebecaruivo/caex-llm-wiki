@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import busca_hibrida as bh  # noqa: E402
+from caex.chat import busca as bh  # noqa: E402
 
 PAGINA = """---
 id: reingresso

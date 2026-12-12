@@ -9,7 +9,9 @@ import json
 import tempfile
 import unittest
 
-import ingerir
+from caex.ingestao import compilador
+
+from caex.ingestao import erros
 from tests.support import criar_repo, fonte
 from tests.test_guardrails import registrar_fonte
 from tests.test_worker import BaseWorker, criar_job
@@ -94,10 +96,10 @@ class ApiForaDoArTest(unittest.TestCase):
 
         def gemini_fora(prompt):
             chamadas.append(1)
-            raise ingerir.ErroApi("HTTP 503 ao chamar o Gemini")
+            raise erros.ErroApi("HTTP 503 ao chamar o Gemini")
 
-        with self.assertRaises(ingerir.ErroCompilacao) as contexto:
-            ingerir.compilar(fonte(), self.raiz, gemini_fora, source_id="ATA-2030-04-10")
+        with self.assertRaises(erros.ErroCompilacao) as contexto:
+            compilador.compilar(fonte(), self.raiz, gemini_fora, source_id="ATA-2030-04-10")
 
         self.assertEqual(len(chamadas), 1)
         self.assertEqual(contexto.exception.motivo, "infra")

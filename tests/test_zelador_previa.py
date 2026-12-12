@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import zelador  # noqa: E402
+from caex.zelador import previa as zelador  # noqa: E402
 
 PAGINA = """---
 id: festa
@@ -33,13 +33,13 @@ Secretaria.
 
 def wiki_falsa(raiz, pagina=PAGINA):
     (raiz / "wiki/decisoes").mkdir(parents=True)
-    (raiz / "sources").mkdir()
+    (raiz / "fontes").mkdir()
     (raiz / "wiki/index.md").write_text("# Índice\n- será em 01/01/2000\n", encoding="utf-8")
     (raiz / "wiki/decisoes/festa.md").write_text(pagina, encoding="utf-8")
-    (raiz / "sources/manifest.json").write_text(json.dumps({"fontes": [
-        {"id": "ATA-2030-01-10", "titulo": "Ata", "arquivo": "sources/atas/a.md", "uso": "wiki"},
-        {"id": "ATA-2030-01-20", "titulo": "Ata esquecida", "arquivo": "sources/atas/b.md", "uso": "wiki"},
-        {"id": "X-1", "titulo": "Quarentena", "arquivo": "sources/x.md", "uso": "quarentena"}]}), encoding="utf-8")
+    (raiz / "fontes/manifest.json").write_text(json.dumps({"fontes": [
+        {"id": "ATA-2030-01-10", "titulo": "Ata", "arquivo": "fontes/atas/a.md", "uso": "wiki"},
+        {"id": "ATA-2030-01-20", "titulo": "Ata esquecida", "arquivo": "fontes/atas/b.md", "uso": "wiki"},
+        {"id": "X-1", "titulo": "Quarentena", "arquivo": "fontes/x.md", "uso": "quarentena"}]}), encoding="utf-8")
 
 
 class TestZeladorPrevia(unittest.TestCase):

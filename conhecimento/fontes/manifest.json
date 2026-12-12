@@ -8,7 +8,7 @@
       "tipo": "ata-assembleia",
       "autoridade": "ca-deliberativa",
       "data": "2030-03-10",
-      "arquivo": "sources/atas/2030-03-10-assembleia.md",
+      "arquivo": "fontes/atas/2030-03-10-assembleia.md",
       "uso": "wiki"
     },
     {
@@ -17,7 +17,7 @@
       "tipo": "ata-reuniao",
       "autoridade": "ca-deliberativa",
       "data": "2030-03-18",
-      "arquivo": "sources/atas/2030-03-18-reuniao.md",
+      "arquivo": "fontes/atas/2030-03-18-reuniao.md",
       "uso": "wiki"
     },
     {
@@ -26,7 +26,7 @@
       "tipo": "ata-reuniao",
       "autoridade": "ca-deliberativa",
       "data": "2030-04-02",
-      "arquivo": "sources/atas/2030-04-02-reuniao.md",
+      "arquivo": "fontes/atas/2030-04-02-reuniao.md",
       "uso": "wiki"
     },
     {
@@ -35,7 +35,7 @@
       "tipo": "guia",
       "autoridade": "ca-operacional",
       "data": "2030-02-01",
-      "arquivo": "sources/guias/guia-grupos-de-trabalho.md",
+      "arquivo": "fontes/guias/guia-grupos-de-trabalho.md",
       "uso": "wiki"
     },
     {
@@ -44,7 +44,7 @@
       "tipo": "contatos",
       "autoridade": "ca-operacional",
       "data": "2030-02-01",
-      "arquivo": "sources/contatos/contatos.md",
+      "arquivo": "fontes/contatos/contatos.md",
       "uso": "wiki"
     },
     {
@@ -53,7 +53,7 @@
       "tipo": "sugestao",
       "autoridade": "nao-confiavel",
       "data": "2030-04-05",
-      "arquivo": "sources/quarentena/sugestao-2030-04-05.md",
+      "arquivo": "fontes/quarentena/sugestao-2030-04-05.md",
       "uso": "quarentena"
     },
     {
@@ -62,7 +62,7 @@
       "tipo": "ata",
       "autoridade": "ca-deliberativa",
       "data": "2030-04-12",
-      "arquivo": "sources/atas/ATA-2030-04-12-0B119D.md",
+      "arquivo": "fontes/atas/ATA-2030-04-12-0B119D.md",
       "uso": "wiki",
       "origem": "envio",
       "submetido_em": "2026-11-10T14:31:11.214885+00:00",
@@ -74,7 +74,7 @@
       "tipo": "ata",
       "autoridade": "ca-deliberativa",
       "data": "2030-04-28",
-      "arquivo": "sources/atas/ATA-2030-04-28-59D828.md",
+      "arquivo": "fontes/atas/ATA-2030-04-28-59D828.md",
       "uso": "wiki",
       "origem": "envio",
       "submetido_em": "2026-11-15T20:46:18.323465+00:00",

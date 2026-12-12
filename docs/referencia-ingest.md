@@ -37,8 +37,8 @@ segundos, dispara `ingerir.yml` com `GITHUB_DISPATCH_TOKEN` (ou com o
 `falhou`/`dispatch`, o lock é liberado e a gestão é avisada. Nenhuma mensagem
 de erro inclui o token, o UUID ou o texto da fonte.
 
-Crie as tabelas do ingest com `supabase/ingest.sql` (separado de
-`supabase/schema.sql`). Todas têm RLS ligada e nenhuma policy pública; só a
+Crie as tabelas do ingest com `caex/banco/sql/ingest.sql` (separado de
+`caex/banco/sql/schema.sql`). Todas têm RLS ligada e nenhuma policy pública; só a
 chave secreta usada pela API acessa os dados. As RPCs são `tomar_lock_fila`,
 `liberar_lock_fila`, `marcar_pr_aberto`, `consumir_limite`, `consumir_ip`,
 `consumir_global` e `devolver_global`; a última compensa o limite global
@@ -47,7 +47,7 @@ quando o job não chega a ser criado (falha ou corrida de duplicata).
 ## Formulário de envio (`/enviar`)
 
 `GET /enviar` entrega o formulário público e `GET /enviar/{uuid}` a página de
-andamento; as duas usam `static/enviar.html` e `Cache-Control: no-cache`. A
+andamento; as duas usam `web/enviar.html` e `Cache-Control: no-cache`. A
 página lê o UUID do caminho. Com `GET /api/enviar/config` devolvendo
 `aberto: false`, aparece só “Envio fechado para testes.” e o formulário não é
 renderizado. Com `aberto: true`, o formulário oferece tipo (Ata, Guia ou
@@ -156,7 +156,7 @@ exata de erros; depois disso falha com motivo `lint`, `schema`, `pii` ou
 ## Triagem e quarentena
 Antes do compilador, cada fonte passa por uma triagem determinística:
 
-1. **Pré-filtro.** Os regexes de `config_ingestao.PREFILTRO` procuram, no
+1. **Pré-filtro.** Os regexes de `config.PREFILTRO` procuram, no
    título e no texto, frases dirigidas à IA (ignorar instruções, mudar de
    papel, revelar prompt de sistema, jailbreak). Palavras isoladas como
    `ignorar`, `regra` ou `instrução` não disparam. A frase legítima “a
@@ -176,7 +176,7 @@ Antes do compilador, cada fonte passa por uma triagem determinística:
 5. **Falhas.** Formato inválido ou erro de API marca `falhou` com motivo
    `classificacao`.
 
-As funções reutilizáveis ficam em `ingerir.py`: `prefiltro`, `classificar`,
+As funções reutilizáveis ficam em `caex/ingestao/privacidade.py`: `prefiltro`, `classificar`,
 `substituir_nomes`, `contar_substituicoes` e `triar`. O `triar` recebe os
 efeitos colaterais por injeção (`atualizar_status`, `notificar`,
 `liberar_lock`), então os testes rodam sem rede. Para uma prévia local:
@@ -232,7 +232,7 @@ Cada rodada grava `evals/resultados/ingest-<timestamp>.json` e `.md` com data e
 hora, commit, modelos comparados e resultados por caso. O campo
 `modelo_escolhido` (e `modelo_ingest_recomendado`) é o primeiro modelo da
 comparação que passa em todos os casos, ou seja, o mais barato. Depois de uma
-rodada, registre a escolha em `config_ingestao.MODELO_INGEST` e faça um commit
+rodada, registre a escolha em `config.MODELO_INGEST` e faça um commit
 em português; o relatório é a evidência da decisão. Se nenhum modelo passar em
 todos os casos, o campo fica `null` e o `MODELO_INGEST` atual é mantido. O
 relatório também grava `comparacao` e `decisao` explicitamente. Enquanto não
@@ -249,7 +249,7 @@ lint, relógio e modelo são injetáveis; a suíte determinística não usa rede
 python3 tools/ingerir.py --fonte fonte.json
 ```
 
-A fonte derivada fica em `sources/atas|guias|relatos/<source_id>.md` e é
+A fonte derivada fica em `conhecimento/fontes/atas|guias|relatos/<source_id>.md` e é
 idêntica ao original byte a byte, exceto pela troca exata de cada span de nome
 por `[nome removido]`. O `source_id` usa o prefixo do tipo, a data do
 documento e um sufixo hexadecimal; em colisão com o manifesto ou com jobs já

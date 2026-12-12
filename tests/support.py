@@ -64,11 +64,11 @@ validado_em: null
 def criar_repo(destino):
     """Cria um repositório mínimo e válido para lint em `destino`."""
     raiz = Path(destino)
-    (raiz / "sources/atas").mkdir(parents=True)
+    (raiz / "fontes/atas").mkdir(parents=True)
     (raiz / "evals").mkdir()
     (raiz / "wiki/processos").mkdir(parents=True)
 
-    (raiz / "sources/atas/ata.md").write_text("# Ata\n\nDADOS FICTÍCIOS.\n", encoding="utf-8")
+    (raiz / "fontes/atas/ata.md").write_text("# Ata\n\nDADOS FICTÍCIOS.\n", encoding="utf-8")
     manifesto = {
         "atualizado_em": "2030-04-06",
         "aviso": "Todas as fontes são fictícias.",
@@ -79,12 +79,12 @@ def criar_repo(destino):
                 "tipo": "ata",
                 "autoridade": "ca-deliberativa",
                 "data": "2030-03-10",
-                "arquivo": "sources/atas/ata.md",
+                "arquivo": "fontes/atas/ata.md",
                 "uso": "wiki",
             }
         ],
     }
-    (raiz / "sources/manifest.json").write_text(json.dumps(manifesto), encoding="utf-8")
+    (raiz / "fontes/manifest.json").write_text(json.dumps(manifesto), encoding="utf-8")
     (raiz / "evals/perguntas.json").write_text("[]", encoding="utf-8")
     (raiz / "wiki/index.md").write_text(
         "# Índice\n\n## Processos\n\n- [Exemplo](processos/exemplo.md)\n\n"
@@ -105,3 +105,42 @@ def fonte(**mudancas):
     }
     dados.update(mudancas)
     return dados
+
+
+# Módulos que usam o banco. A API foi dividida em vários arquivos, então
+# um banco falso precisa entrar em todos eles de uma vez.
+MODULOS_COM_BANCO = (
+    "caex.api.dependencias",
+    "caex.api.rotas.chat",
+    "caex.api.rotas.envio",
+    "caex.api.rotas.metricas",
+    "caex.ingestao.site.envio",
+    "caex.ingestao.site.manutencao",
+)
+
+
+def trocar_banco(falso):
+    """Troca `db` por `falso` em todos os módulos da API. Use como `with` ou com start()/stop()."""
+    import importlib
+    from contextlib import ExitStack
+    from unittest.mock import patch
+
+    class Troca:
+        def __init__(self):
+            self.pilha = None
+
+        def start(self):
+            self.pilha = ExitStack()
+            for nome in MODULOS_COM_BANCO:
+                self.pilha.enter_context(patch.object(importlib.import_module(nome), "db", falso))
+            return falso
+
+        def stop(self):
+            self.pilha.close()
+
+        __enter__ = start
+
+        def __exit__(self, *erro):
+            self.stop()
+
+    return Troca()

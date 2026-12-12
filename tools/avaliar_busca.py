@@ -21,16 +21,17 @@ import time
 from datetime import date
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(RAIZ))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import busca_hibrida as bh  # noqa: E402
-import vetores  # noqa: E402
-from oraculo import carregar_env, montar_wiki  # noqa: E402
+from caex.comum.caminhos import CONHECIMENTO, EVALS, RAIZ  # noqa: E402
 
-PERGUNTAS = RAIZ / "evals/busca/perguntas.json"
-CACHE = RAIZ / "evals/busca/.cache-vetores.json"
-RESULTADOS = RAIZ / "evals/busca/resultados"
+from caex.chat import busca as bh  # noqa: E402
+from caex.chat import vetores  # noqa: E402
+from caex.chat.oraculo import carregar_env, montar_wiki  # noqa: E402
+
+PERGUNTAS = EVALS / "busca/perguntas.json"
+CACHE = EVALS / "busca/.cache-vetores.json"
+RESULTADOS = EVALS / "busca/resultados"
 KS = (1, 3, 5)
 
 
@@ -60,7 +61,7 @@ def avaliar(perguntas, buscar):
         for k in KS:
             linha[f"acerto@{k}"] = bool(esperadas & set(achadas[:k]))
         linha["cobertura@5"] = len(esperadas & set(achadas[:5])) / len(esperadas)
-        linha["tokens"] = tokens(bh.montar_contexto(achadas, RAIZ))
+        linha["tokens"] = tokens(bh.montar_contexto(achadas, CONHECIMENTO))
         linhas.append(linha)
     return linhas
 
@@ -81,9 +82,9 @@ def main():
     carregar_env()
     chave = os.environ.get("GEMINI_API_KEY_INGEST") or os.environ.get("GEMINI_API_KEY")
     perguntas = json.loads(PERGUNTAS.read_text(encoding="utf-8"))["perguntas"]
-    secoes = bh.carregar_secoes(RAIZ)
+    secoes = bh.carregar_secoes(CONHECIMENTO)
     modos = {
-        "palavras (BM25)": lambda p: bh.buscar(p["pergunta"], RAIZ, modo="palavras", secoes=secoes)["paginas"],
+        "palavras (BM25)": lambda p: bh.buscar(p["pergunta"], CONHECIMENTO, modo="palavras", secoes=secoes)["paginas"],
     }
     cache = json.loads(CACHE.read_text(encoding="utf-8")) if CACHE.exists() else {}
     modelos = [] if args.modelos == "nenhum" else [m.strip() for m in args.modelos.split(",") if m.strip()]
@@ -98,7 +99,7 @@ def main():
             CACHE.write_text(json.dumps(cache), encoding="utf-8")
 
         def com(modo, vs=vs, vp=vp):
-            return lambda p: bh.buscar(p["pergunta"], RAIZ, modo=modo, secoes=secoes, vetores=vs,
+            return lambda p: bh.buscar(p["pergunta"], CONHECIMENTO, modo=modo, secoes=secoes, vetores=vs,
                                        vetor_pergunta=vp[p["id"]])["paginas"]
         modos[f"vetores {modelo}"] = com("vetores")
         modos[f"híbrida {modelo}"] = com("hibrida")

@@ -18,10 +18,11 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
-import vetores as emb
-from vetores import ErroEmbedding  # noqa: F401  (as ferramentas usam busca_hibrida.ErroEmbedding)
+from caex.chat import vetores as emb
+from caex.chat.vetores import ErroEmbedding  # noqa: F401  (as ferramentas usam busca.ErroEmbedding)
+from caex.comum import caminhos
 
-ROOT = Path(__file__).resolve().parent
+ROOT = caminhos.CONHECIMENTO
 ARQUIVO_VETORES = "indice/vetores.json"
 
 INDICE = "wiki/index.md"
@@ -49,6 +50,7 @@ me meu minha eu voce faz faco fazer da dar quero dá ha nao sim the
 
 @dataclass(frozen=True)
 class Secao:
+    """Um trecho de página da wiki: a página, o caminho de títulos até ele e o texto."""
     pagina: str  # "wiki/processos/reingresso.md"
     trilha: str  # "Reingresso > O que as fontes dizem"
     texto: str
@@ -121,11 +123,12 @@ def secoes_da_pagina(rel, texto):
     return secoes
 
 
-def carregar_secoes(raiz=ROOT):
-    raiz = Path(raiz)
+def carregar_secoes(base=ROOT):
+    """Todas as seções das páginas da wiki, menos índice, log e pendências."""
+    base = Path(base)
     secoes = []
-    for pagina in sorted((raiz / "wiki").rglob("*.md")):
-        rel = pagina.relative_to(raiz).as_posix()
+    for pagina in sorted((base / "wiki").rglob("*.md")):
+        rel = pagina.relative_to(base).as_posix()
         if rel not in FORA_DA_BUSCA:
             secoes += secoes_da_pagina(rel, pagina.read_text(encoding="utf-8"))
     return secoes
@@ -172,25 +175,26 @@ def ranking_bm25(pergunta, secoes, k1=1.5, b=0.75):
 
 # ---------- Significado (vetores) ----------
 
-def ler_vetores(raiz=ROOT):
-    arquivo = Path(raiz) / ARQUIVO_VETORES
+def ler_vetores(base=ROOT):
+    """Conteúdo de conhecimento/indice/vetores.json, ou None se ainda não foi gerado."""
+    arquivo = Path(base) / ARQUIVO_VETORES
     if not arquivo.exists():
         return None
     return json.loads(arquivo.read_text(encoding="utf-8"))
 
 
-def indexar(raiz=ROOT, chave=None, gerar=None, identificador=None):
+def indexar(base=ROOT, chave=None, gerar=None, identificador=None):
     """Atualiza indice/vetores.json: gera vetor só para seção nova ou mudada e apaga as que sumiram.
 
     Roda no terminal depois de compilar (como o lint), nunca no site. Se o modelo mudou
     (outro nome ou outro arquivo), gera tudo de novo. Devolve {"total", "novas", "removidas", "modelo"}.
     """
-    raiz = Path(raiz)
+    base = Path(base)
     if gerar is None:
         identificador = emb.identificador()
         gerar = lambda textos: emb.gerar(textos, "documento", chave=chave)  # noqa: E731
-    secoes = carregar_secoes(raiz)
-    antigo = ler_vetores(raiz) or {}
+    secoes = carregar_secoes(base)
+    antigo = ler_vetores(base) or {}
     vetores = dict(antigo.get("vetores", {})) if antigo.get("modelo") == identificador else {}
     faltando = [s for s in secoes if s.id not in vetores]
     if faltando:
@@ -200,7 +204,7 @@ def indexar(raiz=ROOT, chave=None, gerar=None, identificador=None):
     removidas = [i for i in vetores if i not in ids]
     for i in removidas:
         del vetores[i]
-    arquivo = raiz / ARQUIVO_VETORES
+    arquivo = base / ARQUIVO_VETORES
     arquivo.parent.mkdir(parents=True, exist_ok=True)
     arquivo.write_text(json.dumps({"modelo": identificador, "vetores": vetores},
                                   separators=(",", ":"), sort_keys=True), encoding="utf-8")
@@ -208,6 +212,7 @@ def indexar(raiz=ROOT, chave=None, gerar=None, identificador=None):
 
 
 def ranking_vetores(vetor_pergunta, secoes, vetores):
+    """Índices das seções em ordem de semelhança (cosseno) com o vetor da pergunta."""
     notas = []
     for i, s in enumerate(secoes):
         v = vetores.get(s.id)
@@ -238,7 +243,7 @@ def paginas_do_ranking(ranking, secoes, k=K_PAGINAS):
     return paginas
 
 
-def buscar(pergunta, raiz=ROOT, chave=None, k=K_PAGINAS, modo="hibrida", vetor_pergunta=None,
+def buscar(pergunta, base=ROOT, chave=None, k=K_PAGINAS, modo="hibrida", vetor_pergunta=None,
            secoes=None, vetores=None):
     """Páginas mais relevantes para a pergunta.
 
@@ -246,7 +251,7 @@ def buscar(pergunta, raiz=ROOT, chave=None, k=K_PAGINAS, modo="hibrida", vetor_p
     Devolve {"paginas", "modo", "aviso"}: "modo" é o que de fato rodou
     (sem chave, sem índice ou com falha no embedding, cai para "palavras").
     """
-    secoes = secoes if secoes is not None else carregar_secoes(raiz)
+    secoes = secoes if secoes is not None else carregar_secoes(base)
     aviso = None
     rankings = []
     if modo in ("hibrida", "palavras"):
@@ -254,7 +259,7 @@ def buscar(pergunta, raiz=ROOT, chave=None, k=K_PAGINAS, modo="hibrida", vetor_p
     if modo in ("hibrida", "vetores"):
         try:
             if vetores is None:
-                indice = ler_vetores(raiz)
+                indice = ler_vetores(base)
                 if not indice or not indice.get("vetores"):
                     raise ErroEmbedding(f"sem {ARQUIVO_VETORES}; rode tools/indexar.py")
                 # Pergunta e seções precisam do mesmo modelo, senão a comparação não vale nada.
@@ -279,12 +284,12 @@ def buscar(pergunta, raiz=ROOT, chave=None, k=K_PAGINAS, modo="hibrida", vetor_p
     return {"paginas": paginas, "modo": modo, "aviso": aviso}
 
 
-def montar_contexto(paginas, raiz=ROOT):
+def montar_contexto(paginas, base=ROOT):
     """O sumário (index.md) e as páginas escolhidas, no mesmo formato que o oráculo já usa."""
-    raiz = Path(raiz)
+    base = Path(base)
     blocos = []
     for rel in [INDICE] + [p for p in paginas if p != INDICE]:
-        arquivo = raiz / rel
+        arquivo = base / rel
         if arquivo.exists():
             texto = re.sub(r"^id: .*\n", "", arquivo.read_text(encoding="utf-8"), count=1, flags=re.M)
             blocos.append(f'<pagina caminho="{rel}">\n{texto}\n</pagina>')

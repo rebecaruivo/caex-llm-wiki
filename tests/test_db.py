@@ -5,7 +5,7 @@ import unittest
 import urllib.error
 from unittest.mock import patch
 
-import db
+from caex.banco import db
 
 
 def http_error(codigo, corpo):

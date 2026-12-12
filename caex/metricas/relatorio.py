@@ -18,8 +18,9 @@ from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
 
-import ingerir
+from caex.ingestao import compilador
 
+from caex.ingestao import privacidade
 LIMITE_LACUNAS = 50
 LIMITE_CARACTERES = 300
 DIAS_DE_PRAZO = 7
@@ -69,7 +70,7 @@ def _titulo_publico(envio):
     """Título sem os nomes que a triagem detectou, pela regra do ingest."""
     titulo = " ".join(str(envio.get("titulo") or "sem título").split())
     nomes = envio.get("nomes_detectados") or []
-    return ingerir.remover_nomes(titulo, nomes if isinstance(nomes, list) else [])
+    return privacidade.remover_nomes(titulo, nomes if isinstance(nomes, list) else [])
 
 
 def _dias_desde(instante, hoje):
@@ -115,19 +116,19 @@ def _titulo_da_pagina(linhas, relativo):
     return relativo
 
 
-def mudancas_da_fonte(raiz, source_id):
+def mudancas_da_fonte(base, source_id):
     """Linhas da wiki que citam `source_id`, agrupadas por página.
 
     Toda linha que o ingest grava cita a fonte de onde veio; por isso a
     citação basta para mostrar o que uma ata mudou depois do merge. Uma
     linha marcada como substituída POR esta fonte aparece como substituição.
     """
-    if not raiz or not source_id:
+    if not base or not source_id:
         return []
     citacao = f"[fonte: {source_id}]"
     paginas = []
-    for pagina in sorted((Path(raiz) / "wiki").rglob("*.md")):
-        relativo = pagina.relative_to(raiz).as_posix()
+    for pagina in sorted((Path(base) / "wiki").rglob("*.md")):
+        relativo = pagina.relative_to(base).as_posix()
         if relativo in ("wiki/index.md", "wiki/log.md"):
             continue
         linhas = pagina.read_text(encoding="utf-8").splitlines()
@@ -159,9 +160,9 @@ def mudancas_da_fonte(raiz, source_id):
     return paginas
 
 
-def ler_pendencias(raiz):
+def ler_pendencias(base):
     """Linhas P-xx e documentos faltando de `wiki/pendencias.md`."""
-    caminho = Path(raiz) / "wiki/pendencias.md"
+    caminho = Path(base) / "wiki/pendencias.md"
     if not caminho.exists():
         return [], []
     pendencias, faltando, secao = [], [], None
@@ -181,7 +182,7 @@ def ler_pendencias(raiz):
     return pendencias, faltando
 
 
-def prazos_da_semana(raiz, hoje, dias=DIAS_DE_PRAZO):
+def prazos_da_semana(base, hoje, dias=DIAS_DE_PRAZO):
     """Linhas da wiki com uma data entre hoje e os próximos `dias` dias.
 
     Ignora linhas já marcadas como substituídas e as páginas que o código
@@ -189,10 +190,10 @@ def prazos_da_semana(raiz, hoje, dias=DIAS_DE_PRAZO):
     """
     fim = hoje + timedelta(days=dias)
     achados = []
-    wiki = Path(raiz) / "wiki"
+    wiki = Path(base) / "wiki"
     for pagina in sorted(wiki.rglob("*.md")):
-        relativo = pagina.relative_to(raiz).as_posix()
-        if relativo in ingerir.ARQUIVOS_DO_CODIGO:
+        relativo = pagina.relative_to(base).as_posix()
+        if relativo in compilador.ARQUIVOS_DO_CODIGO:
             continue
         for linha in pagina.read_text(encoding="utf-8").splitlines():
             if not linha.startswith(("- ", "1", "2", "3", "4", "5", "6", "7", "8", "9")):
@@ -305,7 +306,7 @@ def html_fatos(envios, pendencias, faltando, prazos, erros=(), uteis=0):
     return "".join(partes)
 
 
-def montar_relatorio(mensagens, envios, inicio, fim, raiz=None, hoje=None):
+def montar_relatorio(mensagens, envios, inicio, fim, base=None, hoje=None):
     """Monta o relatório a partir das linhas do banco e da wiki."""
     mensagens = list(mensagens or [])
     envios = list(envios or [])
@@ -318,9 +319,9 @@ def montar_relatorio(mensagens, envios, inicio, fim, raiz=None, hoje=None):
     sem_fonte = sum(1 for m in mensagens if not m.get("fontes"))
     grupos = separar_envios(envios, hoje)
     for item in grupos["publicados"]:
-        item["mudancas"] = mudancas_da_fonte(raiz, item.get("source_id"))
-    pendencias, faltando = ler_pendencias(raiz) if raiz else ([], [])
-    prazos = prazos_da_semana(raiz, hoje) if raiz else []
+        item["mudancas"] = mudancas_da_fonte(base, item.get("source_id"))
+    pendencias, faltando = ler_pendencias(base) if base else ([], [])
+    prazos = prazos_da_semana(base, hoje) if base else []
 
     uso = {
         "perguntas": len(mensagens),
