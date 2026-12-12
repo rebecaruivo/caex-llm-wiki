@@ -18,7 +18,7 @@ Fontes com instruções dirigidas à IA vão para quarentena no Supabase, não a
 | Execução longa | GitHub Actions; a Vercel só valida, enfileira e despacha |
 | Fila | Um único PR de ingestão aberto por vez; jobs aguardam em `na_fila` |
 | Original | Texto bruto em `ingest_jobs.conteudo_bruto`, privado no Supabase |
-| Derivado público | Fonte em `sources/`, byte a byte igual ao original, exceto nomes substituídos |
+| Derivado público | Fonte em `conhecimento/fontes/`, byte a byte igual ao original, exceto nomes substituídos |
 | Nomes | Substituição determinística por `[nome removido]` na fonte; bloqueio em texto gerado |
 | PR | Branch `ingest/<source_id>`, um commit, sem UUID em artefato público |
 | Merge | Publica, mas as páginas tocadas ficam `status: rascunho`; validação é separada |
@@ -79,18 +79,19 @@ O merge não valida a página inteira. A gestão revisou o diff; por isso toda p
 
 | Caminho | Responsabilidade |
 |---|---|
-| `app.py` | Rotas novas: `/enviar`, `/api/enviar/config`, `/api/enviar`, `/api/ingest/{id}`, `/api/ingest/manutencao` |
-| `db.py` | Consultas e RPCs do Supabase usados pela API |
-| `ingerir.py` | Núcleo do worker: pré-filtro, classificador, compilador, guardrails, lint, PR |
-| `config_ingestao.py` | Constantes documentadas; três switches vêm do ambiente |
-| `notificacoes.py` | Envio best-effort para `NOTIFICACOES_WEBHOOK_URL` |
+| `caex/api/rotas/envio.py` | Rotas: `/api/enviar/config`, `/api/enviar`, `/api/ingest/{id}`, `/api/ingest/manutencao` (as páginas `/enviar` ficam em `rotas/paginas.py`) |
+| `caex/ingestao/site/envio.py`, `manutencao.py` | Regras do envio (limites, Turnstile, fila) e a manutenção diária |
+| `caex/banco/db.py` | Consultas e RPCs do Supabase usados pela API |
+| `caex/ingestao/` | Núcleo do worker: `privacidade.py` (pré-filtro, classificador, nomes), `compilador.py` (compilador, guardrails, lint), `manifesto.py`, `gemini.py`, `erros.py` e `site/publicacao.py` (PR) |
+| `caex/ingestao/config.py` | Constantes documentadas; três switches vêm do ambiente |
+| `caex/ingestao/site/notificacoes.py` | Envio best-effort para `NOTIFICACOES_WEBHOOK_URL` |
 | `tools/ingerir.py` | Entrada do worker no GitHub Actions |
 | `tools/ingest_pr_fechado.py` | Limpeza e reconciliação quando um PR de ingestão fecha |
 | `tools/run_evals_ingest.py` | Evals ao vivo, em cópia temporária do repositório |
-| `static/enviar.html` | Formulário e página de andamento |
+| `web/enviar.html` | Formulário e página de andamento |
 | `prompts/compilador.md` | Prompt do compilador, ampliado com o contrato JSON |
 | `prompts/classificador-ingest.md` | Prompt do classificador de injeção e nomes |
-| `supabase/ingest.sql` | Migração das tabelas, índices, RLS e RPCs |
+| `caex/banco/sql/ingest.sql` | Migração das tabelas, índices, RLS e RPCs |
 | `tests/` | Suíte determinística com `unittest`, sem rede |
 | `.github/workflows/ingerir.yml` | Worker |
 | `.github/workflows/ingest-pr-fechado.yml` | Limpeza no fechamento do PR |
@@ -295,7 +296,7 @@ O hash é `sha256` do texto normalizado: `strip`, espaços colapsados, minúscul
 
 - `ingest_jobs` com status `na_fila`, `processando`, `aguardando_revisao`, `publicado`, `sem_mudancas` ou `quarentena`;
 - `ingest_hashes` com resultado `publicado`, `sem_mudancas` ou `quarentena`;
-- `sources/manifest.json`, quando a fonte veio de ingestão e tem `hash`.
+- `conhecimento/fontes/manifest.json`, quando a fonte veio de ingestão e tem `hash`.
 
 Reenvio é permitido quando o resultado anterior é `falhou`, `expirado` ou `fechado_sem_merge`. O índice único parcial em `hash_conteudo` resolve a corrida entre dois envios simultâneos. O `source_id` do novo job ganha sufixo maior se necessário.
 
@@ -468,7 +469,7 @@ No plano Hobby a Vercel executa o cron uma vez por dia e envia `Authorization: B
 
 ### 7.2 Pré-filtro
 
-Se `liberado_pela_gestao` for falso, roda os regexes de `config_ingestao.py` sobre título + texto. Os padrões só casam frases dirigidas à IA:
+Se `liberado_pela_gestao` for falso, roda os regexes de `caex/ingestao/config.py` sobre título + texto. Os padrões só casam frases dirigidas à IA:
 
 ```text
 ignore (all|any|the)? (previous|prior|above) (instructions|rules|prompts)
@@ -556,9 +557,9 @@ Violação de qualquer regra gera nova tentativa com a lista exata de erros. Dep
 
 A fonte pública fica em:
 
-- `sources/atas/<source_id>.md`
-- `sources/guias/<source_id>.md`
-- `sources/relatos/<source_id>.md`
+- `conhecimento/fontes/atas/<source_id>.md`
+- `conhecimento/fontes/guias/<source_id>.md`
+- `conhecimento/fontes/relatos/<source_id>.md`
 
 O conteúdo é byte a byte igual ao original, exceto a substituição de cada nome devolvido pelo classificador por `[nome removido]`, por palavra inteira, escrito como detectado ou todo em maiúsculas. Assim “Rosa” e “ROSA” viram `[nome removido]`, mas “camiseta rosa” e “Rosaflor” não mudam. Todas as ocorrências são substituídas.
 
@@ -566,7 +567,7 @@ Em texto gerado (páginas, `index.md`, `log.md`, linhas de `pendencias.md`, tít
 
 ### 7.6 Manifesto
 
-Cada fonte publicada entra em `sources/manifest.json`:
+Cada fonte publicada entra em `conhecimento/fontes/manifest.json`:
 
 ```json
 {
@@ -575,7 +576,7 @@ Cada fonte publicada entra em `sources/manifest.json`:
   "tipo": "ata",
   "autoridade": "ca-deliberativa",
   "data": "2030-04-10",
-  "arquivo": "sources/atas/ATA-2030-04-10-A1B2C3.md",
+  "arquivo": "fontes/atas/ATA-2030-04-10-A1B2C3.md",
   "uso": "wiki",
   "origem": "envio",
   "submetido_em": "2026-11-08T12:00:00Z",
@@ -751,7 +752,7 @@ Switches operacionais:
 
 A API nunca recebe `GEMINI_API_KEY_INGEST`; o worker nunca recebe `GITHUB_DISPATCH_TOKEN`.
 
-### 11.3 Constantes (`config_ingestao.py`)
+### 11.3 Constantes (`caex/ingestao/config.py`)
 
 | Constante | Valor inicial | Uso |
 |---|---|---|
@@ -930,11 +931,11 @@ Sem UUID, sem texto bruto, sem nomes. A especificação depende só do webhook, 
 
 | # | Ticket | Depende de | Entrega |
 |---|---|---|---|
-| 1 | Utilitários, contrato do compilador e guardrails (antigos 2, 4, 6) | — | `config_ingestao.py`, normalização, hash, `source_id`, PII, `prompts/compilador.md`, schema JSON, linhas numeradas, operações e guardrails; CLI sem Supabase/GitHub; testes e docs |
+| 1 | Utilitários, contrato do compilador e guardrails (antigos 2, 4, 6) | — | `caex/ingestao/config.py`, normalização, hash, `source_id`, PII, `prompts/compilador.md`, schema JSON, linhas numeradas, operações e guardrails; CLI sem Supabase/GitHub; testes e docs |
 | 2 | Evals ao vivo e escolha do modelo (antigo 13) | 1 | `tools/run_evals_ingest.py`, fixtures, relatório e `MODELO_INGEST`; testes e docs |
 | 3 | Triagem: pré-filtro, classificador e nomes (antigo 5) | 1 | Classificador, pré-filtro, substituição de nomes, quarentena e liberação; CLI; testes e docs |
 | 4 | Fonte derivada, manifesto e PR via CLI (antigo 7) | 1, 3 | Fonte derivada, manifesto, lint, branch, commit e PR; testes e docs |
-| 5 | Migração Supabase e API (antigos 1, 3) | 1 | `supabase/ingest.sql`, `/api/enviar/config`, `/api/enviar`, `/api/ingest/{id}`, limites e enfileiramento; testes e docs |
+| 5 | Migração Supabase e API (antigos 1, 3) | 1 | `caex/banco/sql/ingest.sql`, `/api/enviar/config`, `/api/enviar`, `/api/ingest/{id}`, limites e enfileiramento; testes e docs |
 | 6 | Workflows, manutenção e notificações (antigos 8, 9, 10) | 4, 5 | `ingerir.yml`, `ingest-pr-fechado.yml`, `tests.yml`, `/api/ingest/manutencao`, `vercel.json`, TTL, lock antigo, timeout e `notificacoes.py`; testes e docs |
 | 7 | Frontend `/enviar` (antigo 11) | 5 | Formulário, estados, cópia, acessibilidade e consulta de andamento; testes e docs |
 | 8 | Turnstile e abertura (antigo 14) | 5, 7 | Widget invisível, verificação no servidor, `INGEST_ABERTO` e validação das chaves; testes e docs |

@@ -115,27 +115,38 @@ curl -X POST https://caex-llm-wiki.vercel.app/api/perguntar \
 
 ## Estrutura
 
-| Caminho | Função |
-|---|---|
-| `app.py` | API, páginas, envio e manutenção diária |
-| `oraculo.py` | Oráculo, reescrita e chave do cache. API e evals usam o mesmo código |
-| `busca_hibrida.py`, `vetores.py` | Busca do chat (seções, BM25, vetores do e5, RRF) e o modelo de embedding |
-| `zelador.py`, `tools/zelador.py` | Prévia do zelador: regras sem modelo que propõem tarefas |
-| `ingerir.py` | Núcleo do ingest: triagem, compilador, guardrails e publicação |
-| `tools/ingerir.py` | Worker que roda no GitHub Actions para um envio |
-| `fila_ingest.py` | Fila com trava e disparo do worker |
-| `db.py` | Acesso ao Supabase pela API REST, sem dependências |
-| `relatorio.py`, `painel.py` | Relatório semanal (para o Make) e painel: contagens por código, testadas sem banco |
-| `prompts/` | Prompts do oráculo, da reescrita, do classificador e do compilador |
-| `wiki/`, `sources/` | Conhecimento compilado e fontes |
-| `evals/`, `tools/run_evals*.py` | Casos de avaliação, avaliadores e resultados |
-| `tests/` | Suíte determinística, sem rede |
-| `.github/workflows/` | Worker, fechamento do PR e CI |
-| `docs/` | [Especificação](docs/especificacao-ingest.md), [referência técnica](docs/referencia-ingest.md) e [operação](docs/operacao-ingest.md) do ingest; [automação no Make](docs/automacao-make.md) |
+Dados de um lado, código do outro:
+
+```text
+conhecimento/          o que a IA lê e escreve (dados)
+  wiki/                páginas compiladas; comece por wiki/index.md
+  fontes/              textos das fontes, por tipo, e manifest.json (ID, autoridade, data)
+  indice/vetores.json  vetores das seções para a busca (gerado por tools/indexar.py)
+caex/                  o código, um pacote Python
+  api/                 o site: main.py monta o app; rotas/ tem um arquivo por assunto
+  chat/                oráculo, busca híbrida (BM25 + e5 + RRF) e modelo de embedding
+  conhecimento/        leitura da wiki e do manifesto, e o lint
+  ingestao/            núcleo do ingest: privacidade (triagem), compilador, manifesto, gemini, erros
+    site/              envio pelo site: regras do envio, fila, publicação do PR e manutenção diária
+  zelador/             prévia do zelador: regras sem modelo que propõem tarefas
+  banco/               cliente do Supabase (db.py) e os arquivos SQL (sql/)
+  metricas/            painel semanal e relatório para o Make
+  comum/               caminhos de tudo (caminhos.py) e relógio
+tools/                 comandos de terminal: lint, worker do ingest, índice, zelador, avaliações
+web/                   páginas HTML do site (servidas em /static)
+prompts/               prompts do oráculo, da reescrita, do classificador e do compilador
+evals/                 casos de avaliação, avaliadores e resultados
+tests/                 suíte determinística, sem rede
+docs/                  especificação, referência e operação do ingest; automação no Make
+.github/workflows/     worker do ingest, fechamento do PR e CI
+app.py                 só expõe a API para a Vercel (uvicorn app:app)
+```
+
+Documentação do ingest: [especificação](docs/especificacao-ingest.md), [referência técnica](docs/referencia-ingest.md) e [operação](docs/operacao-ingest.md). Automação: [Make](docs/automacao-make.md).
 
 ## Como rodar localmente
 
-1. Crie um projeto no Supabase e rode `supabase/schema.sql`, `supabase/ingest.sql` e `supabase/avaliacoes.sql` no SQL Editor.
+1. Crie um projeto no Supabase e rode `caex/banco/sql/schema.sql`, `caex/banco/sql/ingest.sql` e `caex/banco/sql/avaliacoes.sql` no SQL Editor.
 2. Copie `.env.example` para `.env` e preencha a chave do Gemini, a URL e a chave secreta do Supabase.
 3. Instale e rode:
 
