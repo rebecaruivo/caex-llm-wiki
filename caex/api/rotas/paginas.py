@@ -19,6 +19,12 @@ def chat():
     return pagina("index.html")
 
 
+@router.get("/wiki")
+def wiki():
+    """Leitura da wiki inteira e das fontes, sem passar pelo chat."""
+    return pagina("wiki.html")
+
+
 @router.get("/revisar")
 def revisar():
     """Resultado do lint da wiki."""
@@ -29,6 +35,12 @@ def revisar():
 def painel():
     """Painel de uso semana a semana."""
     return pagina("painel.html", cache=True)
+
+
+@router.get("/zelador")
+def zelador():
+    """Tarefas e ciclos do zelador."""
+    return pagina("zelador.html")
 
 
 @router.get("/enviar")

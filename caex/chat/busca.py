@@ -22,7 +22,6 @@ from caex.chat import vetores as emb
 from caex.chat.vetores import ErroEmbedding  # noqa: F401  (as ferramentas usam busca.ErroEmbedding)
 from caex.comum import caminhos
 
-ROOT = caminhos.CONHECIMENTO
 ARQUIVO_VETORES = "indice/vetores.json"
 
 INDICE = "wiki/index.md"
@@ -50,17 +49,18 @@ me meu minha eu voce faz faco fazer da dar quero dá ha nao sim the
 
 @dataclass(frozen=True)
 class Secao:
-    """Um trecho de página da wiki: a página, o caminho de títulos até ele e o texto."""
     pagina: str  # "wiki/processos/reingresso.md"
     trilha: str  # "Reingresso > O que as fontes dizem"
     texto: str
 
     @property
     def id(self):
+        """Identificador estável da seção: muda só quando a página, a trilha ou o texto mudam."""
         return hashlib.sha256(f"{self.pagina}\n{self.trilha}\n{self.texto}".encode("utf-8")).hexdigest()[:16]
 
     @property
     def para_indexar(self):
+        """Texto que vira vetor: a trilha de títulos e o conteúdo da seção."""
         return f"{self.trilha}\n{self.texto}"
 
 
@@ -123,7 +123,7 @@ def secoes_da_pagina(rel, texto):
     return secoes
 
 
-def carregar_secoes(base=ROOT):
+def carregar_secoes(base=caminhos.CONHECIMENTO):
     """Todas as seções das páginas da wiki, menos índice, log e pendências."""
     base = Path(base)
     secoes = []
@@ -175,7 +175,7 @@ def ranking_bm25(pergunta, secoes, k1=1.5, b=0.75):
 
 # ---------- Significado (vetores) ----------
 
-def ler_vetores(base=ROOT):
+def ler_vetores(base=caminhos.CONHECIMENTO):
     """Conteúdo de conhecimento/indice/vetores.json, ou None se ainda não foi gerado."""
     arquivo = Path(base) / ARQUIVO_VETORES
     if not arquivo.exists():
@@ -183,7 +183,7 @@ def ler_vetores(base=ROOT):
     return json.loads(arquivo.read_text(encoding="utf-8"))
 
 
-def indexar(base=ROOT, chave=None, gerar=None, identificador=None):
+def indexar(base=caminhos.CONHECIMENTO, chave=None, gerar=None, identificador=None):
     """Atualiza indice/vetores.json: gera vetor só para seção nova ou mudada e apaga as que sumiram.
 
     Roda no terminal depois de compilar (como o lint), nunca no site. Se o modelo mudou
@@ -243,7 +243,7 @@ def paginas_do_ranking(ranking, secoes, k=K_PAGINAS):
     return paginas
 
 
-def buscar(pergunta, base=ROOT, chave=None, k=K_PAGINAS, modo="hibrida", vetor_pergunta=None,
+def buscar(pergunta, base=caminhos.CONHECIMENTO, chave=None, k=K_PAGINAS, modo="hibrida", vetor_pergunta=None,
            secoes=None, vetores=None):
     """Páginas mais relevantes para a pergunta.
 
@@ -284,7 +284,7 @@ def buscar(pergunta, base=ROOT, chave=None, k=K_PAGINAS, modo="hibrida", vetor_p
     return {"paginas": paginas, "modo": modo, "aviso": aviso}
 
 
-def montar_contexto(paginas, base=ROOT):
+def montar_contexto(paginas, base=caminhos.CONHECIMENTO):
     """O sumário (index.md) e as páginas escolhidas, no mesmo formato que o oráculo já usa."""
     base = Path(base)
     blocos = []

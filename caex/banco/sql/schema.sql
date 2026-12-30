@@ -53,3 +53,10 @@ alter table respostas_cache enable row level security;
 
 -- Marca as mensagens respondidas pelo cache, para medir a economia
 alter table mensagens add column do_cache boolean not null default false;
+
+-- Projetos novos do Supabase não expõem tabelas à API sem GRANT (erro 42501).
+-- Só a chave secreta do servidor (service_role) recebe acesso; o RLS continua ligado.
+grant select, insert, update, delete on public.chats to service_role;
+grant select, insert, update, delete on public.mensagens to service_role;
+grant select, insert, update, delete on public.respostas_cache to service_role;
+grant usage, select on all sequences in schema public to service_role;

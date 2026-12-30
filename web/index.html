@@ -28,8 +28,10 @@
       </a>
       <nav class="nav-topo" aria-label="Principal">
         <a href="/" aria-current="page">Perguntar</a>
+        <a href="/wiki">Wiki</a>
         <a href="/painel">Painel</a>
         <a href="/revisar">Revisar wiki</a>
+        <a href="/zelador">Zelador</a>
         <a href="/enviar">Adicionar fonte</a>
       </nav>
       <div class="topo-acoes">
@@ -525,9 +527,14 @@
           [el("p", { text: "Ainda não foi validada por uma pessoa da gestão. Confira as fontes antes de usar." })]));
       }
       if (a.lacuna) artigo.appendChild(avisoLacuna(m, a));
+      if (m.modo === "sem_modelo") {
+        artigo.appendChild(aviso("or-notice--erro", ICONES.alerta, "Chat sem modelo de IA agora",
+          [el("p", { text: "Esta não é uma resposta da wiki: o chat só indicou páginas com palavras parecidas. Leia as páginas em Wiki, no menu do topo, ou pergunte de novo mais tarde." })]));
+      }
 
       const partes = [quando(m.criado_em), a.ids.length === 0 ? "sem fontes" : a.ids.length === 1 ? "1 fonte" : `${a.ids.length} fontes`];
       if (m.do_cache) partes.push("resposta reaproveitada");
+      if (m.modo === "reserva") partes.push("respondida pelo modelo reserva");
       if (m.naoSalvo) partes.push("não salvo no histórico");
       const retorno = el("p", { class: "retorno", role: "status" });
       const acoes = el("div", { class: "acoes" });
@@ -720,7 +727,11 @@
       desenharConteudo();
       try {
         const corpo = { pergunta };
-        if (chatAtual) corpo.chat_id = chatAtual.id;
+        if (chatAtual) {
+          if (chatAtual.id) corpo.chat_id = chatAtual.id;
+          // As perguntas anteriores vão junto: se o histórico do banco falhar, o servidor ainda sabe do que se fala.
+          corpo.anteriores = chatAtual.mensagens.slice(-5).map((m) => m.pergunta_interpretada || m.pergunta);
+        }
         const pedido = pedirJson("/api/perguntar", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify(corpo), signal: atual.signal
@@ -751,7 +762,8 @@
           pergunta, pergunta_interpretada: dados.pergunta_interpretada || null,
           resposta: dados.resposta, fontes: dados.fontes || [],
           citacoes_invalidas: dados.citacoes_invalidas || [], criado_em: new Date().toISOString(), naoSalvo: !dados.salvo,
-          do_cache: !!dados.do_cache, id: dados.mensagem_id || null, avaliacao: null
+          do_cache: !!dados.do_cache, id: dados.mensagem_id || null, avaliacao: null,
+          modo: dados.modo || "modelo"
         };
         if (!chatAtual) chatAtual = { id: dados.chat_id, titulo: pergunta, mensagens: [] };
         else if (dados.chat_id) chatAtual.id = dados.chat_id;

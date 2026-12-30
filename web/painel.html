@@ -92,8 +92,10 @@
       </a>
       <nav class="nav-topo" aria-label="Principal">
         <a href="/">Perguntar</a>
+        <a href="/wiki">Wiki</a>
         <a href="/painel" aria-current="page">Painel</a>
         <a href="/revisar">Revisar wiki</a>
+        <a href="/zelador">Zelador</a>
         <a href="/enviar">Adicionar fonte</a>
       </nav>
       <div class="topo-acoes">
@@ -127,10 +129,10 @@
 
         <section class="cartao" aria-labelledby="titulo-semanas">
           <h2 id="titulo-semanas">Perguntas por semana</h2>
-          <p class="nota" id="nota-semanas">Cada coluna é uma semana, de segunda a domingo. Sem fonte significa que a wiki não tinha a informação.</p>
+          <p class="nota" id="nota-semanas">Cada coluna é uma semana, de segunda a domingo. Lacuna: a resposta não tinha fonte, disse "Não encontrei" ou alguém marcou como lacuna.</p>
           <ul class="legenda" aria-hidden="true">
             <li><span class="amostra" style="background: var(--serie-com-fonte)"></span>Respondidas com fonte</li>
-            <li><span class="amostra" style="background: var(--serie-sem-fonte)"></span>Sem fonte (lacuna)</li>
+            <li><span class="amostra" style="background: var(--serie-sem-fonte)"></span>Lacuna</li>
           </ul>
           <div class="grafico" id="grafico"></div>
           <details class="tabela">
@@ -212,7 +214,7 @@
         kpi("Perguntas", numero(t.perguntas), `em ${semanas} semanas`),
         kpi("Respondidas com fonte", t.pct_com_fonte == null ? "—" : `${t.pct_com_fonte}%`, `${numero(t.com_fonte)} de ${numero(t.perguntas)}`),
         kpi("Reaproveitadas do cache", t.pct_do_cache == null ? "—" : `${t.pct_do_cache}%`, "sem chamar o modelo"),
-        kpi("Avaliações", `${numero(t.uteis)} úteis`, `${numero(t.erros)} com erro`),
+        kpi("Avaliações", `${numero(t.uteis)} úteis`, `${numero(t.erros)} com erro · ${numero(t.lacunas_marcadas || 0)} lacuna(s)`),
         kpi("Atas publicadas", numero(t.publicadas), `de ${numero(t.envios)} enviadas`)
       );
     }

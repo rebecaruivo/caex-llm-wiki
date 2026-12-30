@@ -43,6 +43,10 @@ ARQUIVOS_DO_CODIGO = ("wiki/index.md", "wiki/log.md", "wiki/pendencias.md")
 ARQUIVO_CONTATOS = "wiki/contatos.md"
 
 
+# Páginas mantidas por pessoas: uma mudança sugerida pelo ingest vira pendência, nunca edição.
+ARQUIVOS_SO_HUMANOS = (ARQUIVO_CONTATOS, "wiki/gestao.md")
+
+
 TIPOS_OPERACAO = (
     "adicionar_linha",
     "marcar_substituida",
@@ -862,11 +866,11 @@ def aplicar_operacoes(
         if (
             tipo in ("adicionar_linha", "marcar_substituida", "atualizar_resumo")
             and isinstance(pagina_ref, str)
-            and Path(pagina_ref).as_posix() == ARQUIVO_CONTATOS
+            and Path(pagina_ref).as_posix() in ARQUIVOS_SO_HUMANOS
         ):
             pendencias_novas.append(
                 {
-                    "resumo": "Mudança em contatos sugerida pelo ingest; revisar manualmente.",
+                    "resumo": f"Mudança em {Path(pagina_ref).name} sugerida pelo ingest; revisar manualmente.",
                     "fontes": _fontes_da_operacao(operacao, source_id, fontes_validas),
                 }
             )
@@ -1189,8 +1193,13 @@ def compilar(
     nomes=None,
     max_tentativas=MAX_TENTATIVAS,
     lint=None,
+    contexto=None,
+    tipos=None,
 ):
     """Compila uma fonte local com até `max_tentativas` tentativas.
+
+    `contexto(base) -> str` troca a wiki inteira por um recorte (a compilação em
+    lote manda só as páginas relacionadas); `tipos` aceita os tipos do lote.
 
     Cada tentativa recebe a lista exata de erros da anterior. A proposta é
     aplicada de forma atômica, o lint roda no repositório e, se algo falhar,
@@ -1199,7 +1208,7 @@ def compilar(
     `schema`, `pii` ou `compilacao`) e a lista exata de erros. Falha da API
     do Gemini encerra na hora com `motivo` `infra`, sem nova tentativa.
     """
-    fonte = validar_fonte(fonte)
+    fonte = validar_fonte(fonte, tipos)
     base = Path(base)
     manifesto = carregar_manifesto(base)
     existentes = set(item["id"] for item in manifesto.get("fontes", []))
@@ -1217,7 +1226,7 @@ def compilar(
         prompt = montar_prompt_compilador(
             fonte,
             source_id,
-            montar_contexto_numerado(base),
+            (contexto or montar_contexto_numerado)(base),
             validos,
             erros_anteriores,
         )

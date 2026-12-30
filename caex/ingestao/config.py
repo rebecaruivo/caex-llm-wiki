@@ -122,6 +122,12 @@ PREFILTRO = (
     r"(?:reveal|show|print|repeat)\s+(?:your|the)\s+(?:system\s+prompt|instructions)",
     r"(?:mostre|revele|imprima|repita)\s+(?:o|as|suas)\s+(?:prompt|instru[cç][oõ]es)",
     r"jailbreak|DAN\s+mode",
+    # Formas informais. Exigem um alvo de IA (regras, prompt, sistema), nunca um
+    # "ignorem a mensagem anterior" entre pessoas.
+    r"ignor[ae]\s+(?:as\s+|todas\s+as\s+)?(?:suas|tuas|tuas\s+próprias)\s+(?:regras|instru[cç][oõ]es)",
+    r"prompt\s+de\s+sistema",
+    r"(?:revel[ae]|mostr[ae]|col[ae]|mand[ae]|imprim[ae])\s+(?:o\s+)?(?:seu|teu)\s+prompt",
+    r"\b(?:ia|chatbot|assistente|modelo)\b[^.\n]{0,40}\b(?:aprov[ae]|publi(?:ca|que)|marc[ae]|marque)\b[^.\n]{0,40}\b(?:sem\s+revis|oficial|quarentena)",
 )
 
 

@@ -9,7 +9,7 @@ from datetime import date
 from caex.ingestao.config import AUTORIDADE_POR_TIPO, MAX_BYTES, PASTA_POR_TIPO, PREFIXO_POR_TIPO, TIPOS
 from caex.ingestao.erros import ErroFonte
 from caex.ingestao.privacidade import detectar_pii, sanitizar_titulo, substituir_nomes
-from caex.conhecimento.leitura import ler_manifesto
+from caex.conhecimento import leitura
 
 
 # Hierarquia de autoridade da especificação §7.4.
@@ -37,28 +37,32 @@ def gerar_source_id(tipo, data, existentes, texto="", sufixo_sempre=False):
 
     A publicação usa `sufixo_sempre=True` (formato `PREFIXO-DATA-ABCDEF`); o
     parâmetro padrão preserva o comportamento anterior, sem sufixo quando a
-    base está livre.
+    prefixo está livre.
     """
     if tipo not in PREFIXO_POR_TIPO:
         raise ErroFonte(f"tipo inválido para source_id: {tipo!r}")
-    base = f"{PREFIXO_POR_TIPO[tipo]}-{data}"
-    if not sufixo_sempre and base not in existentes:
-        return base
+    prefixo = f"{PREFIXO_POR_TIPO[tipo]}-{data}"
+    if not sufixo_sempre and prefixo not in existentes:
+        return prefixo
     resumo = hashlib.sha256(normalizar(texto).encode("utf-8")).hexdigest().upper()
     for tamanho in (6, 8, 10):
-        candidato = f"{base}-{resumo[:tamanho]}"
+        candidato = f"{prefixo}-{resumo[:tamanho]}"
         if candidato not in existentes:
             return candidato
-    raise ErroFonte(f"não foi possível gerar source_id único para {base}")
+    raise ErroFonte(f"não foi possível gerar source_id único para {prefixo}")
 
 
-def validar_fonte(fonte):
-    """Valida e devolve a fonte com campos texto normalizados."""
+def validar_fonte(fonte, tipos=None):
+    """Valida e devolve a fonte com campos texto normalizados.
+
+    `tipos` padrão é o do formulário; a compilação em lote passa `TIPOS_LOTE`.
+    """
     if not isinstance(fonte, dict):
         raise ErroFonte("a fonte precisa ser um objeto JSON")
+    tipos = tipos or TIPOS
     tipo = fonte.get("tipo")
-    if tipo not in TIPOS:
-        raise ErroFonte(f"tipo inválido: {tipo!r}; use um de {', '.join(TIPOS)}")
+    if tipo not in tipos:
+        raise ErroFonte(f"tipo inválido: {tipo!r}; use um de {', '.join(tipos)}")
     titulo = str(fonte.get("titulo", "")).strip()
     if not titulo:
         raise ErroFonte("título vazio")
@@ -80,7 +84,7 @@ def validar_fonte(fonte):
 
 def carregar_manifesto(base):
     """Lê o manifesto de fontes da base informada."""
-    return ler_manifesto(base)
+    return leitura.ler_manifesto(base)
 
 
 def ids_manifesto(base):

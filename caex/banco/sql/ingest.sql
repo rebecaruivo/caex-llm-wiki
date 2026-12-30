@@ -158,3 +158,12 @@ returns int language sql as $$
    where chave = p_chave and dia = p_dia
   returning contagem;
 $$;
+
+-- Projetos novos do Supabase não expõem tabelas à API sem GRANT (erro 42501).
+-- Só a chave secreta do servidor (service_role) recebe acesso; o RLS continua ligado.
+grant select, insert, update, delete on public.ingest_jobs to service_role;
+grant select, insert, update, delete on public.ingest_estado to service_role;
+grant select, insert, update, delete on public.limites_ingest to service_role;
+grant select, insert, update, delete on public.ingest_eventos to service_role;
+grant select, insert, update, delete on public.ingest_hashes to service_role;
+grant usage, select on all sequences in schema public to service_role;

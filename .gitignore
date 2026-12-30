@@ -11,4 +11,5 @@ skills-lock.json
 
 # Estado local: nunca vai para o git
 /zelador/
+/entrada/
 evals/busca/.cache-vetores.json

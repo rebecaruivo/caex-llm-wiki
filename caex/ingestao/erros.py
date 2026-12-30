@@ -21,6 +21,7 @@ class ErroApi(Exception):
 
     @property
     def diaria(self):
+        """True se a cota estourada é a do dia: repetir não adianta até ela renovar."""
         return bool(self.cota) and "perday" in self.cota.lower()
 
 

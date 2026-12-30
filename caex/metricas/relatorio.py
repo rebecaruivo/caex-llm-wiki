@@ -21,6 +21,8 @@ from pathlib import Path
 from caex.ingestao import compilador
 
 from caex.ingestao import privacidade
+from caex.metricas import painel
+
 LIMITE_LACUNAS = 50
 LIMITE_CARACTERES = 300
 DIAS_DE_PRAZO = 7
@@ -55,7 +57,7 @@ def _texto_da_pergunta(mensagem):
 def _lacunas(mensagens):
     lacunas, vistas = [], set()
     for mensagem in mensagens:
-        if mensagem.get("fontes"):
+        if not painel.eh_lacuna(mensagem):  # mesma regra do painel e do zelador
             continue
         texto = _texto_da_pergunta(mensagem)
         chave = texto.casefold().rstrip("?!. ")

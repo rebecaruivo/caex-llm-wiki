@@ -16,6 +16,14 @@ STATUS_PUBLICADO = "publicado"
 STATUS_EM_ANDAMENTO = ("na_fila", "processando", "aguardando_revisao")
 
 
+def eh_lacuna(mensagem):
+    """Regra única de lacuna, a mesma do zelador e do relatório: a resposta não tem fonte, ou diz
+    "Não encontrei" (às vezes citando fontes de assuntos vizinhos), ou um membro marcou como lacuna."""
+    return (not mensagem.get("fontes")
+            or str(mensagem.get("resposta") or "").lstrip().startswith("Não encontrei")
+            or mensagem.get("avaliacao") == "lacuna")
+
+
 def _dia_local(instante):
     """Data em Brasília de um timestamp ISO do banco, ou None."""
     try:
@@ -70,7 +78,7 @@ def montar_painel(mensagens, envios, hoje, semanas=8, wiki=None):
         inicio: {
             "inicio": inicio.isoformat(),
             "perguntas": 0, "com_fonte": 0, "sem_fonte": 0, "do_cache": 0,
-            "uteis": 0, "erros": 0, "publicadas": 0, "outros_envios": 0,
+            "uteis": 0, "erros": 0, "lacunas_marcadas": 0, "publicadas": 0, "outros_envios": 0,
         }
         for inicio in inicios
     }
@@ -83,11 +91,11 @@ def montar_painel(mensagens, envios, hoje, semanas=8, wiki=None):
         if linha is None:
             continue
         linha["perguntas"] += 1
-        if mensagem.get("fontes"):
-            linha["com_fonte"] += 1
-        else:
+        if eh_lacuna(mensagem):
             linha["sem_fonte"] += 1
             lacunas.append(_pergunta(mensagem))
+        else:
+            linha["com_fonte"] += 1
         if mensagem.get("do_cache"):
             linha["do_cache"] += 1
         if mensagem.get("avaliacao") == "positiva":
@@ -95,6 +103,8 @@ def montar_painel(mensagens, envios, hoje, semanas=8, wiki=None):
         elif mensagem.get("avaliacao") == "erro":
             linha["erros"] += 1
             erros.append(_pergunta(mensagem))
+        elif mensagem.get("avaliacao") == "lacuna":
+            linha["lacunas_marcadas"] += 1
 
     envios_por_status = Counter()
     for envio in envios or []:
@@ -123,6 +133,7 @@ def montar_painel(mensagens, envios, hoje, semanas=8, wiki=None):
             "do_cache": total("do_cache"),
             "uteis": total("uteis"),
             "erros": total("erros"),
+            "lacunas_marcadas": total("lacunas_marcadas"),
             "publicadas": total("publicadas"),
             "envios": sum(envios_por_status.values()),
             "pct_com_fonte": round(100 * total("com_fonte") / perguntas) if perguntas else None,

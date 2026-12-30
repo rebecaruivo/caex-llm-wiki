@@ -12,9 +12,9 @@ import unicodedata
 import urllib.error
 import urllib.request
 from caex.comum import caminhos
-from caex.conhecimento.leitura import fontes_citaveis, ler_frontmatter
+from caex.conhecimento import leitura
+from caex.conhecimento.leitura import ler_frontmatter
 
-ROOT = caminhos.CONHECIMENTO
 BASE_URL = os.environ.get("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta")
 MODELO_PADRAO = "gemini-3.5-flash-lite"
 CITACAO = re.compile(r"\[fonte: ([A-Z0-9-]+)\]")
@@ -53,9 +53,12 @@ def chamar_gemini(prompt, modelo, chave, tentativas=5):
                 raise ErroApi("resposta vazia")
             return texto.strip()
         except urllib.error.HTTPError as erro:
-            detalhe = erro.read().decode("utf-8", "replace")[:300]
+            detalhe = erro.read().decode("utf-8", "replace")[:600]
+            # Cota do dia esgotada: esperar segundos não adianta; o chat passa para o modelo reserva.
+            if erro.code == 429 and "perday" in detalhe.lower():
+                raise ErroApi(f"HTTP 429: cota diária esgotada em {modelo} (PerDay)") from erro
             if erro.code not in (429, 500, 502, 503, 504) or tentativa == tentativas:
-                raise ErroApi(f"HTTP {erro.code}: {detalhe}") from erro
+                raise ErroApi(f"HTTP {erro.code}: {detalhe[:300]}") from erro
             espera = int(erro.headers.get("Retry-After") or 0) or 15 * tentativa
             print(f"  limite ou instabilidade (HTTP {erro.code}); aguardando {espera}s", flush=True)
             time.sleep(espera)
@@ -70,10 +73,10 @@ def chamar_gemini(prompt, modelo, chave, tentativas=5):
 
 def montar_wiki():
     """Junta as páginas da wiki, sem o campo id, que confundia o modelo."""
-    paginas = sorted(p for p in (ROOT / "wiki").rglob("*.md") if p.name != "log.md")
+    paginas = sorted(p for p in (caminhos.CONHECIMENTO / "wiki").rglob("*.md") if p.name != "log.md")
     blocos = []
     for pagina in paginas:
-        nome = pagina.relative_to(ROOT).as_posix()
+        nome = pagina.relative_to(caminhos.CONHECIMENTO).as_posix()
         texto = pagina.read_text(encoding="utf-8")
         texto = re.sub(r"^id: .*\n", "", texto, count=1, flags=re.MULTILINE)
         blocos.append(f'<pagina caminho="{nome}">\n{texto}\n</pagina>')
@@ -87,7 +90,8 @@ def carregar_prompt():
 
 def ids_validos():
     """IDs que o oráculo pode citar: fontes do manifesto que não estão em quarentena."""
-    return {f["id"] for f in fontes_citaveis(ROOT)}
+    manifesto = leitura.ler_manifesto(caminhos.CONHECIMENTO)
+    return {f["id"] for f in manifesto["fontes"] if f["uso"] == "wiki"}
 
 
 def citacoes_invalidas(resposta, validos):
@@ -121,8 +125,8 @@ def responder(pergunta, chave, modelo, modelo_prompt=None, wiki=None, validos=No
 def resumo_wiki():
     """Descreve o que a wiki cobre, o que falta e as fontes, a partir dos arquivos."""
     paginas = []
-    for pasta in ("processos", "decisoes"):
-        for arquivo in sorted((ROOT / "wiki" / pasta).glob("*.md")):
+    for pasta in ("processos", "decisoes", "historico"):
+        for arquivo in sorted((caminhos.CONHECIMENTO / "wiki" / pasta).glob("*.md")):
             meta = ler_frontmatter(arquivo.read_text(encoding="utf-8"))
             paginas.append({
                 "titulo": meta.get("titulo"),
@@ -133,15 +137,17 @@ def resumo_wiki():
                 "fontes": meta.get("fontes", []),
             })
 
-    pendencias = (ROOT / "wiki/pendencias.md").read_text(encoding="utf-8")
+    pendencias = (caminhos.CONHECIMENTO / "wiki/pendencias.md").read_text(encoding="utf-8")
     faltando = []
     if "## Documentos faltando" in pendencias:
         trecho = pendencias.split("## Documentos faltando", 1)[1].split("\n## ", 1)[0]
         faltando = [linha.split("]", 1)[1].strip() for linha in trecho.splitlines() if linha.startswith("- [ ]")]
 
+    manifesto = leitura.ler_manifesto(caminhos.CONHECIMENTO)
     fontes = [
         {"id": f["id"], "titulo": f["titulo"], "tipo": f["tipo"], "data": f["data"], "arquivo": f["arquivo"]}
-        for f in fontes_citaveis(ROOT)
+        for f in manifesto["fontes"]
+        if f["uso"] == "wiki"
     ]
     datas = [p["atualizado_em"] for p in paginas if p["atualizado_em"]]
     return {
@@ -210,5 +216,5 @@ def normalizar_pergunta(pergunta):
 
 def chave_cache(pergunta, versao, modelo):
     """Junta pergunta, versão do contexto e modelo. Mudou a wiki, mudou a chave."""
-    base = f"{versao}|{modelo}|{normalizar_pergunta(pergunta)}"
-    return hashlib.sha256(base.encode("utf-8")).hexdigest()
+    texto = f"{versao}|{modelo}|{normalizar_pergunta(pergunta)}"
+    return hashlib.sha256(texto.encode("utf-8")).hexdigest()
