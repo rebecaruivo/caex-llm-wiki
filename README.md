@@ -15,6 +15,7 @@ Um oráculo para dúvidas internas de um centro acadêmico. Ele responde só com
 | **Perguntar** | Uma busca híbrida (palavras + vetores) escolhe as páginas da wiki ligadas à pergunta, e o modelo responde só com elas, citando a ata de cada fato. Citações que não existem aparecem riscadas. Quando a wiki não sabe, diz isso e indica quem procurar |
 | **Revisar** | A página `/revisar` roda o lint, sem IA: citações, links, estrutura e dados pessoais |
 | **Alimentar** | Qualquer pessoa envia uma ata. A IA faz a triagem (injeção de prompt, nomes) e compila as mudanças, o código aplica guardrails e lint, e um PR vai para a gestão |
+| **Importar um acervo** | Ferramentas de terminal organizam, anonimizam e compilam um zip com dezenas de documentos, com revisão humana entre as etapas. [Como funciona](docs/ingestao-lote.md) |
 | Histórico compartilhado | Todo o CA vê e continua os mesmos chats, sem login. Qualquer pessoa pode apagar um chat |
 | Perguntas de continuação | "E quem organiza?" vira "Quem organiza a Semana de Integração?" antes de ser respondida |
 | Cache exato | A mesma pergunta, com a mesma wiki e o mesmo modelo, reaproveita a resposta. Wiki nova invalida o cache sozinha |
@@ -134,17 +135,18 @@ caex/                  o código, um pacote Python
   chat/                oráculo, busca híbrida (BM25 + e5 + RRF) e modelo de embedding
   conhecimento/        leitura da wiki e do manifesto, e o lint
   ingestao/            núcleo do ingest: privacidade (triagem), compilador, manifesto, gemini, erros
+    organizador, triagem, compilacao, extrair   ingestão em lote de um acervo
     site/              envio pelo site: regras do envio, fila, publicação do PR e manutenção diária
   zelador/             agentes que vigiam a wiki: coordenador, cinco agentes, orçamento e tarefas
   banco/               cliente do Supabase (db.py) e os arquivos SQL (sql/)
   metricas/            painel semanal e relatório para o Make
   comum/               caminhos de tudo (caminhos.py) e relógio
-tools/                 comandos de terminal: lint, worker do ingest, índice, zelador, avaliações
+tools/                 comandos de terminal: lint, worker do ingest, ingestão em lote, índice, zelador, avaliações
 web/                   páginas HTML do site (servidas em /static)
 prompts/               prompts do oráculo, da reescrita, do classificador, do compilador e do zelador
 evals/                 casos de avaliação, avaliadores e resultados
 tests/                 suíte determinística, sem rede
-docs/                  especificação, referência e operação do ingest; automação no Make
+docs/                  especificação, referência e operação do ingest; ingestão em lote; zelador; MCP; automação no Make
 .github/workflows/     worker do ingest, fechamento do PR e CI
 app.py                 só expõe a API para a Vercel (uvicorn app:app)
 ```

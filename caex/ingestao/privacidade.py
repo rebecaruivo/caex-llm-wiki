@@ -22,13 +22,19 @@ ESQUEMA_CLASSIFICADOR = {
 }
 
 
+def email_institucional(email):
+    """`x@example.edu` ou `x@setor.example.edu`, e não `x@example.edu.golpe.com`."""
+    dominio = email.lower().rsplit("@", 1)[-1]
+    return dominio == DOMINIO_INSTITUCIONAL or dominio.endswith("." + DOMINIO_INSTITUCIONAL)
+
+
 def detectar_pii(texto):
     """Devolve rótulos de PII óbvia encontrados no texto, em ordem estável."""
     achados = []
     for rotulo, padrao in PII_REGEX.items():
         if rotulo == "email":
             for email in re.findall(padrao, texto):
-                if not email.lower().endswith(DOMINIO_INSTITUCIONAL):
+                if not email_institucional(email):
                     achados.append(rotulo)
                     break
         elif re.search(padrao, texto, re.IGNORECASE if rotulo == "ra" else 0):

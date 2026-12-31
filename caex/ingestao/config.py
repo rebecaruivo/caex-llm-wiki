@@ -51,17 +51,27 @@ AUTORIDADE_POR_TIPO = {
     "ata": "ca-deliberativa",
     "guia": "ca-operacional",
     "outro": "relato",
+    # Só a compilação em lote usa estes dois; o formulário continua com TIPOS.
+    "oficial": "oficial",
+    "comunicado": "ca-operacional",
 }
 PASTA_POR_TIPO = {
     "ata": "atas",
     "guia": "guias",
     "outro": "relatos",
+    "oficial": "oficiais",
+    "comunicado": "comunicados",
 }
 PREFIXO_POR_TIPO = {
     "ata": "ATA",
     "guia": "GUIA",
     "outro": "REL",
+    "oficial": "OFI",
+    "comunicado": "COM",
 }
+# Tipos da compilação em lote, revisada por quem roda. O formulário do site não
+# oferece "oficial": um membro não pode declarar a própria fonte como oficial.
+TIPOS_LOTE = TIPOS + ("oficial", "comunicado")
 
 # Status que bloqueiam um reenvio por duplicata.
 STATUS_BLOQUEANTES = (
@@ -87,7 +97,7 @@ STATUS_TERMINAIS = (
 )
 
 # Domínio institucional aceito em texto público.
-DOMINIO_INSTITUCIONAL = "@example.edu"
+DOMINIO_INSTITUCIONAL = "example.edu"  # vale também para subdomínios
 
 # Regexes de PII óbvia. Nomes são tratados depois, no worker.
 PII_REGEX = {

@@ -1,3 +1,5 @@
 -r requirements.txt
 uvicorn
 httpx
+pypdf      # ler PDF na ingestão em lote
+reportlab  # só para o teste de PDF
