@@ -18,7 +18,7 @@ from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
 
-from caex.ingestao import compilador
+from caex.ingestao import paginas
 
 from caex.ingestao import privacidade
 from caex.metricas import painel
@@ -195,7 +195,7 @@ def prazos_da_semana(base, hoje, dias=DIAS_DE_PRAZO):
     wiki = Path(base) / "wiki"
     for pagina in sorted(wiki.rglob("*.md")):
         relativo = pagina.relative_to(base).as_posix()
-        if relativo in compilador.ARQUIVOS_DO_CODIGO:
+        if relativo in paginas.ARQUIVOS_DO_CODIGO:
             continue
         for linha in pagina.read_text(encoding="utf-8").splitlines():
             if not linha.startswith(("- ", "1", "2", "3", "4", "5", "6", "7", "8", "9")):

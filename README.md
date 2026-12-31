@@ -134,7 +134,8 @@ caex/                  o código, um pacote Python
   api/                 o site: main.py monta o app; rotas/ tem um arquivo por assunto
   chat/                oráculo, busca híbrida (BM25 + e5 + RRF) e modelo de embedding
   conhecimento/        leitura da wiki e do manifesto, e o lint
-  ingestao/            núcleo do ingest: privacidade (triagem), compilador, manifesto, gemini, erros
+  ingestao/            núcleo do ingest: privacidade (triagem), compilador, esquema,
+                       operacoes, paginas, manifesto, gemini, erros
     organizador, triagem, compilacao, extrair   ingestão em lote de um acervo
     site/              envio pelo site: regras do envio, fila, publicação do PR e manutenção diária
   zelador/             agentes que vigiam a wiki: coordenador, cinco agentes, orçamento e tarefas

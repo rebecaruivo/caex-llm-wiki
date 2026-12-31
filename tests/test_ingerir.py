@@ -6,6 +6,8 @@ import unittest
 
 from caex.ingestao import compilador
 
+from caex.ingestao import paginas
+
 from caex.ingestao import config as config_ingestao
 
 from caex.ingestao import erros
@@ -183,7 +185,7 @@ class AplicarOperacoesTest(unittest.TestCase):
         compilador.aplicar_operacoes(self.raiz, operacoes, {"ATA-2030-03-10"})
         depois = self.pagina.read_text(encoding="utf-8").splitlines()
         indice = depois.index("- Novo fato. [fonte: ATA-2030-03-10]")
-        self.assertEqual(compilador._secao_da_linha(depois, indice + 1), "O que as fontes dizem")
+        self.assertEqual(paginas.secao_da_linha(depois, indice + 1), "O que as fontes dizem")
         self.assertEqual(len(depois), len(linhas) + 1)
 
     def test_hash_correto_aplica_apos_a_linha_referenciada(self):

@@ -8,6 +8,7 @@ import urllib.request
 
 from caex.ingestao.config import MAX_TENTATIVAS, MODELO_INGEST
 from caex.ingestao.erros import ErroApi, ErroResposta
+from caex.ingestao.esquema import ESQUEMA_RESPOSTA
 
 
 BASE_URL = os.environ.get("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta")
@@ -110,7 +111,6 @@ def chamar_gemini_json(
     ou espera longa demais encerram na hora, porque repetir só gastaria tempo.
     """
     if response_schema is None:
-        from caex.ingestao.compilador import ESQUEMA_RESPOSTA
         response_schema = ESQUEMA_RESPOSTA
     dormir = dormir or time.sleep
     modelo = modelo or MODELO_INGEST

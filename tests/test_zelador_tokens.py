@@ -139,8 +139,8 @@ class TestGestao(unittest.TestCase):
         self.assertEqual(zelador.gestao_vencida(zelador.ler_paginas(), date(2026, 12, 4)), [])
 
     def test_ingest_nao_edita_a_gestao(self):
-        from caex.ingestao import compilador
-        self.assertIn("wiki/gestao.md", compilador.ARQUIVOS_SO_HUMANOS)
+        from caex.ingestao import paginas
+        self.assertIn("wiki/gestao.md", paginas.ARQUIVOS_SO_HUMANOS)
 
 
 class TestEntradaDoModerador(unittest.TestCase):

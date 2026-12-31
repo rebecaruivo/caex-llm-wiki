@@ -24,6 +24,7 @@ from pathlib import Path
 
 from caex.conhecimento import palavras
 from caex.ingestao import compilador
+from caex.ingestao import paginas
 from caex.ingestao import config as config_ingestao
 from caex.ingestao import erros
 from caex.ingestao import manifesto
@@ -154,7 +155,7 @@ def resumo_plano(plano):
 
 def paginas_relacionadas(base, texto, k=PAGINAS_NO_CONTEXTO):
     """As k páginas com mais palavras em comum com a fonte (sem contar index, log, pendências)."""
-    return palavras.paginas_relacionadas(base, texto, k, fora=set(compilador.ARQUIVOS_DO_CODIGO))
+    return palavras.paginas_relacionadas(base, texto, k, fora=set(paginas.ARQUIVOS_DO_CODIGO))
 
 
 def contexto_recortado(texto):

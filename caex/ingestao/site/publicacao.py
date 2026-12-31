@@ -369,6 +369,34 @@ def _restaurar_publicacao(base, snapshot_wiki, manifesto_original, derivado):
         caminho.unlink()
 
 
+class _Encerramento:
+    """Fim do fluxo: avisa o site e a gestão e devolve o resultado no mesmo formato."""
+
+    def __init__(self, atualizar_status, notificar):
+        self.atualizar_status = atualizar_status
+        self.notificar = notificar
+
+    def __call__(self, status, source_id, motivo=None, *, pr=None, evento=None, **extras):
+        _emitir_resultado(
+            status,
+            motivo,
+            source_id,
+            atualizar_status=self.atualizar_status,
+            notificar=self.notificar,
+            pr_url=pr.get("url") if pr else None,
+            evento=evento or status,
+        )
+        return {"status": status, "resultado": status, "motivo": motivo, "source_id": source_id, "pr": pr, **extras}
+
+
+def _duplicata_possivel(base, fonte, source_id, jobs):
+    try:
+        manifesto = carregar_manifesto(base)
+    except (OSError, ValueError, KeyError):
+        manifesto = None
+    return detectar_duplicata_proxima(fonte, source_id=source_id, manifesto=manifesto, jobs=jobs)
+
+
 def publicar(
     fonte,
     base,
@@ -398,6 +426,7 @@ def publicar(
     injetáveis (`lint`, `git`, `gh`, relógio e notificação).
     """
     base = Path(base)
+    encerrar = _Encerramento(atualizar_status, notificar)
     resultado_triagem = resultado_triagem or {}
     nomes = list(nomes if nomes is not None else resultado_triagem.get("nomes") or [])
     if isinstance(existentes, dict):
@@ -407,46 +436,17 @@ def publicar(
     status_triagem = resultado_triagem.get("resultado")
     if status_triagem in ("quarentena", "falhou"):
         motivo = resultado_triagem.get("motivo") or status_triagem
-        _emitir_resultado(
-            status_triagem,
-            motivo,
-            resultado_triagem.get("source_id"),
-            atualizar_status=atualizar_status,
-            notificar=notificar,
-            evento=status_triagem,
-        )
-        return {
-            "status": status_triagem,
-            "resultado": status_triagem,
-            "motivo": motivo,
-            "source_id": resultado_triagem.get("source_id"),
-            "pr": None,
-        }
+        return encerrar(status_triagem, resultado_triagem.get("source_id"), motivo)
 
     fonte = validar_fonte(fonte)
     ids = ids_existentes(base, existentes)
     if source_id is None:
-        source_id = gerar_source_id(
-            fonte["tipo"], fonte["data"], ids, fonte["texto"], sufixo_sempre=True
-        )
-    original_derivado = (
-        texto_derivado
-        if texto_derivado is not None
-        else resultado_triagem.get("texto_derivado")
-        or fonte_derivada(fonte["texto"], nomes)
-    )
+        source_id = gerar_source_id(fonte["tipo"], fonte["data"], ids, fonte["texto"], sufixo_sempre=True)
+    if texto_derivado is None:
+        texto_derivado = resultado_triagem.get("texto_derivado") or fonte_derivada(fonte["texto"], nomes)
     hash_ = hash_conteudo(fonte["texto"])
     if possivel_duplicata is None:
-        try:
-            manifesto_atual = carregar_manifesto(base)
-        except (OSError, ValueError, KeyError):
-            manifesto_atual = None
-        possivel_duplicata = detectar_duplicata_proxima(
-            fonte,
-            source_id=source_id,
-            manifesto=manifesto_atual,
-            jobs=jobs,
-        )
+        possivel_duplicata = _duplicata_possivel(base, fonte, source_id, jobs)
     snapshot_wiki = copiar_wiki(base)
     manifesto_original = (base / "fontes/manifest.json").read_text(encoding="utf-8")
 
@@ -461,40 +461,9 @@ def publicar(
             lint=lint,
         )
     except ErroCompilacao as erro:
-        _emitir_resultado(
-            "falhou",
-            erro.motivo,
-            source_id,
-            atualizar_status=atualizar_status,
-            notificar=notificar,
-            evento="falhou",
-        )
-        return {
-            "status": "falhou",
-            "resultado": "falhou",
-            "motivo": erro.motivo,
-            "source_id": source_id,
-            "erros": list(erro.erros),
-            "pr": None,
-        }
-
+        return encerrar("falhou", source_id, erro.motivo, erros=list(erro.erros))
     if not compilacao["operacoes"] and not compilacao["contradicoes"]:
-        _emitir_resultado(
-            "sem_mudancas",
-            None,
-            source_id,
-            atualizar_status=atualizar_status,
-            notificar=notificar,
-            evento="sem_mudancas",
-        )
-        return {
-            "status": "sem_mudancas",
-            "resultado": "sem_mudancas",
-            "motivo": None,
-            "source_id": source_id,
-            "pr": None,
-            "compilacao": compilacao,
-        }
+        return encerrar("sem_mudancas", source_id, compilacao=compilacao)
 
     publicacao = preparar_publicacao(
         base,
@@ -502,9 +471,13 @@ def publicar(
         source_id,
         submetido_em,
         nomes=nomes,
-        texto_derivado=original_derivado,
+        texto_derivado=texto_derivado,
         hash_=hash_,
     )
+
+    def desfazer():
+        _restaurar_publicacao(base, snapshot_wiki, manifesto_original, publicacao["arquivo"])
+
     if lint is None:
         from caex.conhecimento.lint import revisar
 
@@ -512,25 +485,8 @@ def publicar(
     resultado_lint = normalizar_lint(lint(base))
     erros_lint = erros_de_lint(resultado_lint, source_id)
     if erros_lint:
-        _restaurar_publicacao(
-            base, snapshot_wiki, manifesto_original, publicacao["arquivo"]
-        )
-        _emitir_resultado(
-            "falhou",
-            "lint",
-            source_id,
-            atualizar_status=atualizar_status,
-            notificar=notificar,
-            evento="falhou",
-        )
-        return {
-            "status": "falhou",
-            "resultado": "falhou",
-            "motivo": "lint",
-            "source_id": source_id,
-            "erros": erros_lint,
-            "pr": None,
-        }
+        desfazer()
+        return encerrar("falhou", source_id, "lint", erros=erros_lint)
 
     nomes_removidos = contar_substituicoes(fonte["texto"], nomes)
     corpo = montar_corpo_pr(
@@ -552,63 +508,23 @@ def publicar(
         possivel_duplicata=possivel_duplicata,
         nomes=nomes,
     )
-    rotulos = ["ingest", "precisa-verificacao"]
-    if possivel_duplicata:
-        rotulos.append("possivel-duplicata")
+    rotulos = ["ingest", "precisa-verificacao"] + (["possivel-duplicata"] if possivel_duplicata else [])
     try:
-        pr = abrir_pr(
-            base,
-            source_id,
-            fonte["titulo"],
-            corpo,
-            labels=rotulos,
-            nomes=nomes,
-            git=git,
-            gh=gh,
-        )
+        pr = abrir_pr(base, source_id, fonte["titulo"], corpo, labels=rotulos, nomes=nomes, git=git, gh=gh)
     except ErroPublicacao as erro:
-        _restaurar_publicacao(
-            base, snapshot_wiki, manifesto_original, publicacao["arquivo"]
-        )
-        _emitir_resultado(
-            "falhou",
-            "infra",
-            source_id,
-            atualizar_status=atualizar_status,
-            notificar=notificar,
-            evento="falhou",
-        )
-        return {
-            "status": "falhou",
-            "resultado": "falhou",
-            "motivo": "infra",
-            "source_id": source_id,
-            "erros": [str(erro)],
-            "pr": None,
-        }
+        desfazer()
+        return encerrar("falhou", source_id, "infra", erros=[str(erro)])
     except Exception:
-        _restaurar_publicacao(
-            base, snapshot_wiki, manifesto_original, publicacao["arquivo"]
-        )
+        desfazer()
         raise
 
-    _emitir_resultado(
+    return encerrar(
         "aguardando_revisao",
-        None,
         source_id,
-        atualizar_status=atualizar_status,
-        notificar=notificar,
-        pr_url=pr.get("url"),
+        pr=pr,
         evento="pr_aberto",
+        publicacao=publicacao,
+        compilacao=compilacao,
+        nomes_removidos=nomes_removidos,
+        lint=resultado_lint,
     )
-    return {
-        "status": "aguardando_revisao",
-        "resultado": "aguardando_revisao",
-        "motivo": None,
-        "source_id": source_id,
-        "pr": pr,
-        "publicacao": publicacao,
-        "compilacao": compilacao,
-        "nomes_removidos": nomes_removidos,
-        "lint": resultado_lint,
-    }

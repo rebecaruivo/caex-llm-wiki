@@ -15,6 +15,10 @@ from pathlib import Path
 
 from caex.ingestao import compilador
 
+from caex.ingestao import operacoes
+
+from caex.ingestao import esquema
+
 from caex.ingestao import erros
 from tests.support import criar_repo, fonte
 from tests.test_guardrails import registrar_fonte
@@ -22,14 +26,14 @@ from tests.test_guardrails import registrar_fonte
 RAIZ = Path(__file__).resolve().parents[1]
 FORMATOS = {
     formato["properties"]["tipo"]["enum"][0]: formato
-    for formato in compilador.ESQUEMA_RESPOSTA["properties"]["operacoes"]["items"]["anyOf"]
+    for formato in esquema.ESQUEMA_RESPOSTA["properties"]["operacoes"]["items"]["anyOf"]
 }
 PROPRIEDADES = {campo for formato in FORMATOS.values() for campo in formato["properties"]}
 
 
 def campos_lidos_pelo_aplicador():
-    """Campos lidos com `operacao.get("...")` dentro de `aplicar_operacoes`."""
-    codigo = inspect.getsource(compilador.aplicar_operacoes)
+    """Campos lidos com `operacao.get("...")` em `operacoes.py`."""
+    codigo = inspect.getsource(operacoes)
     return set(re.findall(r"operacao\.get\(\s*[\"']([a-z_]+)[\"']", codigo))
 
 
@@ -59,10 +63,10 @@ class EsquemaCompiladorTest(unittest.TestCase):
 
     def test_exemplo_do_prompt_cobre_todos_os_tipos(self):
         tipos = {operacao["tipo"] for operacao in operacoes_do_exemplo_no_prompt()}
-        self.assertEqual(tipos, set(compilador.TIPOS_OPERACAO))
+        self.assertEqual(tipos, set(esquema.TIPOS_OPERACAO))
 
     def test_ha_um_formato_por_tipo_de_operacao(self):
-        self.assertEqual(list(FORMATOS), list(compilador.TIPOS_OPERACAO))
+        self.assertEqual(list(FORMATOS), list(esquema.TIPOS_OPERACAO))
 
     def test_substituicao_exige_linha_e_hash(self):
         self.assertTrue({"linha", "hash"} <= set(FORMATOS["marcar_substituida"]["required"]))

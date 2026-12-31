@@ -82,7 +82,7 @@ O merge não valida a página inteira. A gestão revisou o diff; por isso toda p
 | `caex/api/rotas/envio.py` | Rotas: `/api/enviar/config`, `/api/enviar`, `/api/ingest/{id}`, `/api/ingest/manutencao` (as páginas `/enviar` ficam em `rotas/paginas.py`) |
 | `caex/ingestao/site/envio.py`, `manutencao.py` | Regras do envio (limites, Turnstile, fila) e a manutenção diária |
 | `caex/banco/db.py` | Consultas e RPCs do Supabase usados pela API |
-| `caex/ingestao/` | Núcleo do worker: `privacidade.py` (pré-filtro, classificador, nomes), `compilador.py` (compilador, guardrails, lint), `manifesto.py`, `gemini.py`, `erros.py` e `site/publicacao.py` (PR) |
+| `caex/ingestao/` | Núcleo do worker: `privacidade.py` (pré-filtro, classificador, nomes), `compilador.py` (prompt, tentativas e lint), `esquema.py` (contrato JSON com o modelo), `operacoes.py` (confere e aplica cada tipo de operação), `paginas.py` (edição do Markdown), `manifesto.py`, `gemini.py`, `erros.py` e `site/publicacao.py` (PR) |
 | `caex/ingestao/config.py` | Constantes documentadas; três switches vêm do ambiente |
 | `caex/ingestao/site/notificacoes.py` | Envio best-effort para `NOTIFICACOES_WEBHOOK_URL` |
 | `tools/ingerir.py` | Entrada do worker no GitHub Actions |
