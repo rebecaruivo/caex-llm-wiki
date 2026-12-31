@@ -8,6 +8,17 @@ Um oráculo para dúvidas internas de um centro acadêmico. Ele responde só com
 
 **Estado:** em produção e testado de ponta a ponta. Uma ata enviada pelo site virou um PR, foi aprovada e, minutos depois, o chat respondeu com a informação nova, citando a ata. Toda segunda, uma automação no Make manda à gestão um resumo da semana com IA, e um painel público mostra o uso semana a semana.
 
+![O chat responde com a data vigente, a data substituída e a ata de cada informação](docs/imagens/chat.png)
+
+**Onde está cada coisa** ([mapa completo](#estrutura)):
+
+| Pasta | O que tem |
+|---|---|
+| [`caex/`](caex) | o código: `api`, `chat`, `ingestao`, `zelador` (agentes) |
+| [`conhecimento/`](conhecimento) | os dados: a wiki e as fontes |
+| [`web/`](web) | as páginas do site |
+| [`prompts/`](prompts) · [`evals/`](evals) · [`tests/`](tests) | instruções da IA, avaliação das respostas e testes |
+
 ## O que ele faz
 
 | Função | Como funciona |
