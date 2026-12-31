@@ -26,7 +26,7 @@ Humanos escolhem as fontes e validam o conteúdo. Você organiza, conecta e apon
 Fonte `nao-confiavel` nunca sustenta uma afirmação.
 
 ## Formato de página
-Páginas em `wiki/processos/` e `wiki/decisoes/` têm frontmatter com:
+Páginas em `conhecimento/wiki/processos/` e `conhecimento/wiki/decisoes/` têm frontmatter com:
 `id`, `titulo`, `tipo`, `status`, `confianca`, `fontes`, `atualizado_em`, `validado_por` e `validado_em`.
 
 Seções obrigatórias, nesta ordem:
@@ -41,7 +41,7 @@ Todo item entre as seções 2 e 3 precisa de citação.
 
 ## Operações
 - **Ingest:** registre a fonte, leia tudo, atualize páginas, `index.md`, `log.md` e `pendencias.md`, depois rode o lint.
-- **Query:** leia `wiki/index.md`, abra só o necessário, responda com fontes e diferencie regra, decisão, prática e lacuna.
+- **Query:** leia `conhecimento/wiki/index.md`, abra só o necessário, responda com fontes e diferencie regra, decisão, prática e lacuna.
 - **Lint:** procure afirmações sem fonte, dados pessoais, páginas órfãs, contradições e informações vencidas.
 
 ## Agent skills

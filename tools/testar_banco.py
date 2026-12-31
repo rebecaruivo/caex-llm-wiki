@@ -5,8 +5,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import db  # noqa: E402
-from oraculo import carregar_env, chave_cache  # noqa: E402
+from caex.banco import db  # noqa: E402
+from caex.chat.oraculo import carregar_env, chave_cache  # noqa: E402
 
 
 def main():

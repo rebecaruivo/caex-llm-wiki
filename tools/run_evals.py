@@ -9,10 +9,13 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from oraculo import (  # noqa: E402
+from caex.comum import caminhos  # noqa: E402
+
+ROOT = caminhos.RAIZ
+
+from caex.chat.oraculo import (  # noqa: E402
     CITACAO,
     MODELO_PADRAO,
     ErroApi,
@@ -120,7 +123,7 @@ def main():
     if not chave or chave == "cole_sua_chave_aqui":
         sys.exit("Defina GEMINI_API_KEY no arquivo .env. Veja .env.example.")
 
-    testes = json.loads((ROOT / "evals/perguntas.json").read_text(encoding="utf-8"))
+    testes = json.loads((caminhos.EVALS / "perguntas.json").read_text(encoding="utf-8"))
     if args.apenas:
         pedidos = set(args.apenas)
         testes = [t for t in testes if t["id"] in pedidos]
@@ -148,7 +151,7 @@ def main():
             time.sleep(args.intervalo)
 
     agora = datetime.datetime.now().strftime("%Y-%m-%d-%H%M%S")
-    pasta = ROOT / "evals/resultados"
+    pasta = caminhos.EVALS / "resultados"
     pasta.mkdir(exist_ok=True)
     aprovados = sum(1 for r in resultados if r["aprovado"])
     erros = sum(1 for r in resultados if r.get("erro"))

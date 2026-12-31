@@ -4,7 +4,7 @@ Use este texto no modo Agent do Cursor. Ele descreve o que construir, o contrato
 
 ---
 
-Crie a interface web do Oráculo do CAEX em um único arquivo, `static/index.html`, com HTML, CSS e JavaScript puros. Não use frameworks, bibliotecas de JavaScript nem etapas de build.
+Crie a interface web do Oráculo do CAEX em um único arquivo, `web/index.html`, com HTML, CSS e JavaScript puros. Não use frameworks, bibliotecas de JavaScript nem etapas de build.
 
 ## Contexto
 O Oráculo responde perguntas sobre um centro acadêmico fictício usando só uma wiki. A API já existe em `app.py`, no mesmo domínio da página. O design de referência está no Figma, na linha "Versão 2.0".
@@ -12,7 +12,7 @@ O Oráculo responde perguntas sobre um centro acadêmico fictício usando só um
 Princípio central: a interface só mostra informação que vem da API. Nada de dados inventados ou fixos que pareçam reais.
 
 ## Arquivos que você pode alterar
-1. Crie `static/index.html`.
+1. Crie `web/index.html`.
 2. Em `app.py`, adicione uma rota `GET /` que devolve esse arquivo, com `include_in_schema=False`. Monte o caminho a partir de `Path(__file__).resolve().parent`, para funcionar localmente e na Vercel.
 3. Não altere `oraculo.py`, `prompts/`, `wiki/`, `evals/` nem `tools/`.
 
@@ -23,7 +23,7 @@ Princípio central: a interface só mostra informação que vem da API. Nada de 
   "atualizado_em": "2030-04-06",
   "paginas": [{"titulo": "Semana de Integração", "tipo": "decisao", "status": "rascunho", "atualizado_em": "2030-04-06", "validado_em": null, "fontes": ["ATA-2030-03-10"]}],
   "ainda_nao_cobre": ["Estatuto do CAEX."],
-  "fontes": [{"id": "ATA-2030-03-18", "titulo": "Ata de reunião de 18/03/2030", "tipo": "ata-reuniao", "data": "2030-03-18", "arquivo": "sources/atas/2030-03-18-reuniao.md", "url": "https://github.com/..."}]
+  "fontes": [{"id": "ATA-2030-03-18", "titulo": "Ata de reunião de 18/03/2030", "tipo": "ata-reuniao", "data": "2030-03-18", "arquivo": "fontes/atas/2030-03-18-reuniao.md", "url": "https://github.com/..."}]
 }
 ```
 

@@ -1,7 +1,7 @@
 # Frontend de envio de fontes
 
 As páginas públicas de envio usam o mesmo desenho do oráculo e da revisão:
-`static/enviar.html` é servido por `GET /enviar` e `GET /enviar/{uuid}`, sempre
+`web/enviar.html` é servido por `GET /enviar` e `GET /enviar/{uuid}`, sempre
 com `Cache-Control: no-cache`. O navegador lê o UUID do caminho; o mesmo HTML
 mostra o formulário em `/enviar` e o andamento em `/enviar/<uuid>`.
 

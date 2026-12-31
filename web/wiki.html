@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wiki · Oráculo do CAEX</title>
+  <meta name="description" content="Todas as páginas da wiki do CAEX e as fontes de cada informação.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
+  <script>
+    (function () {
+      let salvo = null;
+      try { salvo = localStorage.getItem("oraculo-tema"); } catch (e) { /* sem armazenamento */ }
+      const escuro = salvo ? salvo === "escuro" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.dataset.theme = escuro ? "dark" : "light";
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/oraculo.css">
+  <style>
+    .leitura { display: flex; gap: 32px; align-items: flex-start; flex-wrap: wrap; width: 100%; }
+    .pagina { flex: 999 1 560px; min-width: 0; max-width: 760px; padding-top: 24px; }
+    .fonte { flex: 1 1 300px; min-width: 0; position: sticky; top: 16px; margin-top: 24px; max-height: calc(100vh - 32px); overflow: auto;
+             border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-raised); padding: 16px; }
+    .fonte[hidden] { display: none; }
+    .fonte h2 { margin: 0 0 4px; font: 600 15px/22px var(--font-sans); }
+    .fonte .meta { font: 500 12px/18px var(--font-mono); color: var(--ink-muted); margin: 0 0 12px; }
+    .fonte pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 400 13px/21px var(--font-sans); margin: 0; }
+    .trilha { display: flex; gap: 8px; align-items: center; font-size: 13px; line-height: 20px; color: var(--ink-muted); margin-bottom: 12px; }
+    .trilha a { color: var(--primary); }
+    .selos { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 16px; font: 500 12px/18px var(--font-mono); color: var(--ink-muted); }
+    .conteudo h1 { font: 600 28px/36px var(--font-serif); margin: 0 0 8px; }
+    .conteudo h2 { font: 600 19px/28px var(--font-sans); margin: 28px 0 8px; }
+    .conteudo h3 { font: 600 16px/24px var(--font-sans); margin: 20px 0 6px; }
+    .conteudo p, .conteudo li { font-size: 15px; line-height: 25px; overflow-wrap: anywhere; }
+    .conteudo ul, .conteudo ol { padding-left: 22px; margin: 8px 0; }
+    .conteudo code { font: 400 13px/20px var(--font-mono); background: var(--surface-sunken); padding: 1px 4px; border-radius: 4px; }
+    .conteudo a { color: var(--primary); }
+    .conteudo .tabela { overflow-x: auto; margin: 12px 0; }
+    .conteudo table { border-collapse: collapse; font-size: 14px; line-height: 22px; min-width: 100%; }
+    .conteudo th, .conteudo td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+    .conteudo th { background: var(--surface-sunken); font-weight: 600; }
+    .cita { display: inline-flex; align-items: center; height: 22px; padding: 0 6px; margin: 0 1px; border: 1px solid var(--line-strong); border-radius: 999px;
+            background: transparent; color: var(--primary); font: 500 11px/1 var(--font-mono); cursor: pointer; vertical-align: 1px; }
+    .cita[aria-pressed="true"] { background: var(--primary-soft); border-color: var(--primary); }
+    .cita--desconhecida { color: var(--danger); border-color: var(--danger); cursor: default; }
+    .vazio { padding: 24px; border: 1px dashed var(--line-strong); border-radius: var(--radius-md); color: var(--ink-muted); font-size: 14px; }
+  </style>
+</head>
+<body>
+  <header class="topo">
+    <div class="topo-dentro">
+      <a class="marca" href="/"><span class="marca-nome">Oráculo</span><span class="marca-sigla">CAEX</span></a>
+      <nav class="nav-topo" aria-label="Principal">
+        <a href="/">Perguntar</a>
+        <a href="/wiki" aria-current="page">Wiki</a>
+        <a href="/painel">Painel</a>
+        <a href="/revisar">Revisar wiki</a>
+        <a href="/zelador">Zelador</a>
+        <a href="/enviar">Adicionar fonte</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="corpo">
+    <div class="leitura">
+      <main class="pagina" id="pagina" aria-live="polite">
+        <p class="vazio">Carregando a wiki…</p>
+      </main>
+      <aside class="fonte" id="fonte" hidden aria-label="Fonte citada"></aside>
+    </div>
+  </div>
+
+  <script>
+    // Todo texto entra com textContent: o conteúdo vem de arquivos e nunca é tratado como HTML.
+    const INICIO = "wiki/index.md";
+    let fontes = {};
+    let atual = INICIO;
+
+    function el(tag, attrs = {}, filhos = []) {
+      const n = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        if (k === "text") n.textContent = v;
+        else if (k === "on") for (const [ev, fn] of Object.entries(v)) n.addEventListener(ev, fn);
+        else if (v !== null && v !== undefined) n.setAttribute(k, v);
+      }
+      for (const f of [].concat(filhos)) if (f !== null && f !== undefined) n.append(f);
+      return n;
+    }
+
+    async function pedir(url, comoTexto = false) {
+      const r = await fetch(url, { credentials: "same-origin" });
+      if (!r.ok) throw new Error(String(r.status));
+      return comoTexto ? r.text() : r.json();
+    }
+
+    // Caminho relativo de um link ("../index.md", "processos/x.md") a partir da página atual.
+    function resolver(base, href) {
+      const partes = base.split("/").slice(0, -1);
+      for (const p of href.split("#")[0].split("/")) {
+        if (p === "..") partes.pop(); else if (p && p !== ".") partes.push(p);
+      }
+      return partes.join("/");
+    }
+
+    function separarFrontmatter(texto) {
+      const meta = {};
+      if (!texto.startsWith("---")) return { meta, corpo: texto };
+      const fim = texto.indexOf("\n---", 3);
+      if (fim < 0) return { meta, corpo: texto };
+      for (const linha of texto.slice(3, fim).split("\n")) {
+        const i = linha.indexOf(":");
+        if (i > 0) meta[linha.slice(0, i).trim()] = linha.slice(i + 1).trim();
+      }
+      return { meta, corpo: texto.slice(fim + 4) };
+    }
+
+    function inline(pai, texto) {
+      const re = /\[fonte:\s*([^\]]+?)\s*\]|\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)/g;
+      let ultimo = 0, m;
+      while ((m = re.exec(texto))) {
+        if (m.index > ultimo) pai.append(texto.slice(ultimo, m.index));
+        if (m[1]) pai.append(botaoFonte(m[1].trim()));
+        else if (m[2]) { const b = el("strong"); inline(b, m[2]); pai.append(b); }
+        else if (m[3]) pai.append(el("code", { text: m[3] }));
+        else pai.append(link(m[4], m[5]));
+        ultimo = m.index + m[0].length;
+      }
+      if (ultimo < texto.length) pai.append(texto.slice(ultimo));
+    }
+
+    function link(rotulo, href) {
+      if (/^https?:\/\//i.test(href)) return el("a", { href, target: "_blank", rel: "noopener noreferrer", text: rotulo });
+      if (/^mailto:/i.test(href)) return el("a", { href, text: rotulo });
+      if (/\.md(#.*)?$/i.test(href)) return el("a", { href: "#" + resolver(atual, href), text: rotulo });
+      return document.createTextNode(rotulo);
+    }
+
+    function botaoFonte(id) {
+      if (!fontes[id]) return el("span", { class: "cita cita--desconhecida", title: "Fonte não registrada", text: id });
+      return el("button", { type: "button", class: "cita", "aria-pressed": "false", title: fontes[id].titulo || id, text: id,
+                            on: { click: (e) => abrirFonte(id, e.currentTarget) } });
+    }
+
+    function renderizar(corpo, pai) {
+      const linhas = corpo.replace(/\r\n/g, "\n").split("\n");
+      let i = 0;
+      while (i < linhas.length) {
+        const linha = linhas[i];
+        const t = linha.trim();
+        if (!t) { i++; continue; }
+        const h = /^(#{1,3})\s+(.*)$/.exec(t);
+        if (h) { const n = el("h" + h[1].length); inline(n, h[2]); pai.append(n); i++; continue; }
+        if (t.startsWith("|")) {
+          const tabela = el("table"), corpoT = el("tbody");
+          let cabecalho = null;
+          while (i < linhas.length && linhas[i].trim().startsWith("|")) {
+            const celulas = linhas[i].trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+            if (celulas.every((c) => /^:?-{3,}:?$/.test(c))) { i++; continue; }
+            if (!cabecalho) { cabecalho = el("thead", {}, el("tr", {}, celulas.map((c) => { const th = el("th"); inline(th, c); return th; }))); }
+            else corpoT.append(el("tr", {}, celulas.map((c) => { const td = el("td"); inline(td, c); return td; })));
+            i++;
+          }
+          if (cabecalho) tabela.append(cabecalho);
+          tabela.append(corpoT);
+          pai.append(el("div", { class: "tabela" }, tabela));
+          continue;
+        }
+        const item = /^(\s*)([-*]|\d+\.)\s+(.*)$/;
+        if (item.test(linha)) {
+          const ordenada = /^\s*\d+\./.test(linha);
+          const lista = el(ordenada ? "ol" : "ul");
+          while (i < linhas.length && item.test(linhas[i])) {
+            const li = el("li"); inline(li, item.exec(linhas[i])[3]); lista.append(li); i++;
+          }
+          pai.append(lista);
+          continue;
+        }
+        const partes = [];
+        while (i < linhas.length && linhas[i].trim() && !/^(#{1,3}\s|\|)/.test(linhas[i].trim()) && !item.test(linhas[i])) {
+          partes.push(linhas[i].trim()); i++;
+        }
+        const p = el("p"); inline(p, partes.join(" ")); pai.append(p);
+      }
+    }
+
+    function selos(meta) {
+      const itens = [];
+      if (meta.status === "rascunho") itens.push(el("span", { class: "or-badge or-badge--rascunho", text: "Rascunho: ainda não validada pela gestão" }));
+      if (meta.status === "validado") itens.push(el("span", { text: `Validada${meta.validado_em && meta.validado_em !== "null" ? " em " + meta.validado_em : ""}` }));
+      if (meta.atualizado_em) itens.push(el("span", { text: "Atualizada em " + meta.atualizado_em }));
+      if (meta.mandato_ate && meta.mandato_ate !== "null") itens.push(el("span", { text: "Mandato até " + meta.mandato_ate }));
+      return itens.length ? el("div", { class: "selos" }, itens) : null;
+    }
+
+    async function carregar(caminho) {
+      atual = caminho || INICIO;
+      const pagina = document.getElementById("pagina");
+      fecharFonte();
+      try {
+        const dados = await pedir("/api/wiki/pagina?caminho=" + encodeURIComponent(atual));
+        atual = dados.caminho;
+        const { meta, corpo } = separarFrontmatter(dados.texto);
+        const conteudo = el("article", { class: "conteudo" });
+        renderizar(corpo, conteudo);
+        const trilha = atual === INICIO ? null : el("p", { class: "trilha" }, [el("a", { href: "#" + INICIO, text: "← Índice" }), el("span", { text: atual })]);
+        pagina.replaceChildren(...[trilha, selos(meta), conteudo].filter(Boolean));
+        document.title = (meta.titulo || "Wiki") + " · Oráculo do CAEX";
+        window.scrollTo(0, 0);
+      } catch (e) {
+        pagina.replaceChildren(el("p", { class: "vazio", text: "Não encontrei essa página. " }), el("a", { href: "#" + INICIO, text: "Voltar ao índice" }));
+      }
+    }
+
+    function fecharFonte() {
+      const painel = document.getElementById("fonte");
+      painel.hidden = true; painel.replaceChildren();
+      document.querySelectorAll(".cita[aria-pressed='true']").forEach((b) => b.setAttribute("aria-pressed", "false"));
+    }
+
+    async function abrirFonte(id, botao) {
+      const f = fontes[id];
+      const painel = document.getElementById("fonte");
+      const jaAberta = botao.getAttribute("aria-pressed") === "true";
+      fecharFonte();
+      if (jaAberta) return;
+      botao.setAttribute("aria-pressed", "true");
+      painel.hidden = false;
+      const meta = [f.tipo, f.autoridade, f.data].filter(Boolean).join(" · ");
+      painel.replaceChildren(
+        el("button", { type: "button", class: "or-btn or-btn--quiet or-btn--sm", text: "Fechar", on: { click: fecharFonte } }),
+        el("h2", { text: f.titulo || id }), el("p", { class: "meta", text: `${id}${meta ? " · " + meta : ""}` }),
+        el("p", { class: "meta", text: "Carregando…" }));
+      try {
+        const texto = await pedir("/" + f.arquivo.split("/").map(encodeURIComponent).join("/"), true);
+        painel.lastChild.replaceWith(el("pre", { text: texto }));
+      } catch (e) {
+        painel.lastChild.textContent = "Não foi possível abrir a fonte agora.";
+      }
+    }
+
+    window.addEventListener("hashchange", () => carregar(decodeURIComponent(location.hash.slice(1)) || INICIO));
+    (async () => {
+      try { fontes = await pedir("/api/wiki/fontes"); } catch (e) { fontes = {}; }
+      carregar(decodeURIComponent(location.hash.slice(1)) || INICIO);
+    })();
+  </script>
+</body>
+</html>

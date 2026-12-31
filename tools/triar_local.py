@@ -13,13 +13,16 @@ import json
 import sys
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[1]
-if str(RAIZ) not in sys.path:
-    sys.path.insert(0, str(RAIZ))
-
-import ingerir  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
+from caex.ingestao import config as config_ingestao
+
+
+from caex.ingestao import gemini
+
+
+from caex.ingestao import privacidade
 def _ler_fonte(argumentos):
     dados = {}
     if argumentos.fonte:
@@ -42,7 +45,7 @@ def executar(
     titulo, texto, chamar_modelo, *, liberado=False, derivado_saida=None
 ):
     """Roda a triagem e imprime um resumo sem nomes nem texto bruto."""
-    resultado = ingerir.triar(
+    resultado = privacidade.triar(
         titulo, texto, chamar_modelo, liberado_pela_gestao=liberado
     )
     if derivado_saida and resultado["texto_derivado"] is not None:
@@ -54,7 +57,7 @@ def executar(
     print(f"Injeção: {resultado['injecao']}")
     print(f"Sinais: {len(resultado['sinais'])}")
     print(f"Nomes removidos: {len(resultado['nomes'])}")
-    print(f"Substituições: {ingerir.contar_substituicoes(texto, resultado['nomes'])}")
+    print(f"Substituições: {privacidade.contar_substituicoes(texto, resultado['nomes'])}")
     return {"ok": 0, "quarentena": 1, "falhou": 2}[resultado["resultado"]]
 
 
@@ -79,7 +82,7 @@ def construir_parser():
         help="grava a fonte derivada (com [nome removido]) neste arquivo local",
     )
     parser.add_argument(
-        "--modelo", default=None, help=f"modelo Gemini (padrão: {ingerir.MODELO_INGEST})"
+        "--modelo", default=None, help=f"modelo Gemini (padrão: {config_ingestao.MODELO_INGEST})"
     )
     return parser
 
@@ -89,15 +92,15 @@ def main(argv=None, chamar_modelo=None):
     argumentos = parser.parse_args(argv)
 
     if chamar_modelo is None:
-        from oraculo import carregar_env
+        from caex.chat.oraculo import carregar_env
 
         carregar_env()
 
         def chamar_modelo(prompt):
-            return ingerir.chamar_gemini_json(
+            return gemini.chamar_gemini_json(
                 prompt,
                 modelo=argumentos.modelo,
-                response_schema=ingerir.ESQUEMA_CLASSIFICADOR,
+                response_schema=privacidade.ESQUEMA_CLASSIFICADOR,
             )
 
     try:

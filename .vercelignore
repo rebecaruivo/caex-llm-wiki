@@ -1,0 +1,7 @@
+tests/
+docs/
+evals/resultados/
+.env
+*.zip
+/zelador/
+/entrada/

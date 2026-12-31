@@ -8,6 +8,17 @@ Um oráculo para dúvidas internas de um centro acadêmico. Ele responde só com
 
 **Estado:** em produção e testado de ponta a ponta. Uma ata enviada pelo site virou um PR, foi aprovada e, minutos depois, o chat respondeu com a informação nova, citando a ata. Toda segunda, uma automação no Make manda à gestão um resumo da semana com IA, e um painel público mostra o uso semana a semana.
 
+![O chat responde com a data vigente, a data substituída e a ata de cada informação](docs/imagens/chat.png)
+
+**Onde está cada coisa** ([mapa completo](#estrutura)):
+
+| Pasta | O que tem |
+|---|---|
+| [`caex/`](caex) | o código: `api`, `chat`, `ingestao`, `zelador` (agentes) |
+| [`conhecimento/`](conhecimento) | os dados: a wiki e as fontes |
+| [`web/`](web) | as páginas do site |
+| [`prompts/`](prompts) · [`evals/`](evals) · [`tests/`](tests) | instruções da IA, avaliação das respostas e testes |
+
 ## O que ele faz
 
 | Função | Como funciona |
@@ -15,12 +26,16 @@ Um oráculo para dúvidas internas de um centro acadêmico. Ele responde só com
 | **Perguntar** | Uma busca híbrida (palavras + vetores) escolhe as páginas da wiki ligadas à pergunta, e o modelo responde só com elas, citando a ata de cada fato. Citações que não existem aparecem riscadas. Quando a wiki não sabe, diz isso e indica quem procurar |
 | **Revisar** | A página `/revisar` roda o lint, sem IA: citações, links, estrutura e dados pessoais |
 | **Alimentar** | Qualquer pessoa envia uma ata. A IA faz a triagem (injeção de prompt, nomes) e compila as mudanças, o código aplica guardrails e lint, e um PR vai para a gestão |
+| **Importar um acervo** | Ferramentas de terminal organizam, anonimizam e compilam um zip com dezenas de documentos, com revisão humana entre as etapas. [Como funciona](docs/ingestao-lote.md) |
 | Histórico compartilhado | Todo o CA vê e continua os mesmos chats, sem login. Qualquer pessoa pode apagar um chat |
 | Perguntas de continuação | "E quem organiza?" vira "Quem organiza a Semana de Integração?" antes de ser respondida |
 | Cache exato | A mesma pergunta, com a mesma wiki e o mesmo modelo, reaproveita a resposta. Wiki nova invalida o cache sozinha |
 | Avaliação das respostas | Cada resposta tem "Útil" e "Informar erro". A avaliação fica no histórico, e o resumo semanal mostra quais respostas foram marcadas com erro |
 | **Painel** | A página `/painel` mostra, semana a semana: perguntas com e sem fonte, cache, avaliações, atas publicadas e as lacunas mais perguntadas |
-| **Zelador (prévia)** | `tools/zelador.py` lê a wiki e propõe tarefas: prazos que passaram sem desfecho, lacunas registradas, rascunhos parados, fontes sem página. Nunca altera a wiki. [Prévia e versão real](#zelador-prévia-e-versão-real) |
+| **Zelador** | Um coordenador e cinco agentes vigiam a wiki e propõem tarefas para a gestão em `/zelador`. Acordam com eventos do chat e numa ronda diária, com orçamento por ciclo. Nunca alteram a wiki. [Como funciona](#zelador-a-orquestração-de-agentes) |
+| **Ler a wiki** | A página `/wiki` mostra todas as páginas e abre a fonte de cada citação, sem IA |
+| **Servidor MCP** | A wiki como ferramentas de leitura para o Claude. [Como conectar](docs/mcp.md) |
+| **Chat resiliente** | Se a cota do modelo acaba, um modelo reserva responde; sem nenhum, o chat indica páginas em vez de dar erro. [Como funciona](docs/resiliencia.md) |
 | **Resumo semanal (Make)** | Toda segunda às 8h, um cenário no Make busca o relatório da semana na API, o Gemini analisa as lacunas e o Gmail envia à gestão o que cada ata mudou, o que travou, os avisos da semana e as pendências. [Como funciona](docs/automacao-make.md) |
 
 ## Arquitetura
@@ -105,6 +120,10 @@ Ferramentas: Claude (planejamento, revisão e diagnóstico dos evals), OpenCode 
 | `/api/ingest/{id}` | GET | Andamento público de um envio |
 | `/api/ingest/manutencao` | GET | Manutenção diária (cron); exige `CRON_SECRET` |
 | `/api/relatorio/semanal` | GET | Perguntas, lacunas e envios da semana, para a automação no Make; exige `RELATORIO_TOKEN` |
+| `/api/wiki/pagina`, `/api/wiki/fontes` | GET | Texto de uma página e lista de fontes, para `/wiki` |
+| `/api/zelador/tarefas`, `/api/zelador/ciclos` | GET | Tarefas e últimos ciclos do zelador |
+| `/api/zelador/tarefas/{id}` | POST | Muda a situação de uma tarefa; exige `GESTAO_TOKEN` |
+| `/api/zelador/ciclo`, `/api/zelador/evento` | GET / POST | Ronda diária e evento do banco; exigem `CRON_SECRET` |
 | `/api/saude` | GET | Confirma que a API está no ar |
 
 ```bash
@@ -115,27 +134,40 @@ curl -X POST https://caex-llm-wiki.vercel.app/api/perguntar \
 
 ## Estrutura
 
-| Caminho | Função |
-|---|---|
-| `app.py` | API, páginas, envio e manutenção diária |
-| `oraculo.py` | Oráculo, reescrita e chave do cache. API e evals usam o mesmo código |
-| `busca_hibrida.py`, `vetores.py` | Busca do chat (seções, BM25, vetores do e5, RRF) e o modelo de embedding |
-| `zelador.py`, `tools/zelador.py` | Prévia do zelador: regras sem modelo que propõem tarefas |
-| `ingerir.py` | Núcleo do ingest: triagem, compilador, guardrails e publicação |
-| `tools/ingerir.py` | Worker que roda no GitHub Actions para um envio |
-| `fila_ingest.py` | Fila com trava e disparo do worker |
-| `db.py` | Acesso ao Supabase pela API REST, sem dependências |
-| `relatorio.py`, `painel.py` | Relatório semanal (para o Make) e painel: contagens por código, testadas sem banco |
-| `prompts/` | Prompts do oráculo, da reescrita, do classificador e do compilador |
-| `wiki/`, `sources/` | Conhecimento compilado e fontes |
-| `evals/`, `tools/run_evals*.py` | Casos de avaliação, avaliadores e resultados |
-| `tests/` | Suíte determinística, sem rede |
-| `.github/workflows/` | Worker, fechamento do PR e CI |
-| `docs/` | [Especificação](docs/especificacao-ingest.md), [referência técnica](docs/referencia-ingest.md) e [operação](docs/operacao-ingest.md) do ingest; [automação no Make](docs/automacao-make.md) |
+Dados de um lado, código do outro:
+
+```text
+conhecimento/          o que a IA lê e escreve (dados)
+  wiki/                páginas compiladas; comece por wiki/index.md
+  fontes/              textos das fontes, por tipo, e manifest.json (ID, autoridade, data)
+  indice/vetores.json  vetores das seções para a busca (gerado por tools/indexar.py)
+caex/                  o código, um pacote Python
+  api/                 o site: main.py monta o app; rotas/ tem um arquivo por assunto
+  chat/                oráculo, busca híbrida (BM25 + e5 + RRF) e modelo de embedding
+  conhecimento/        leitura da wiki e do manifesto, e o lint
+  ingestao/            núcleo do ingest: privacidade (triagem), compilador, esquema,
+                       operacoes, paginas, manifesto, gemini, erros
+    organizador, triagem, compilacao, extrair   ingestão em lote de um acervo
+    site/              envio pelo site: regras do envio, fila, publicação do PR e manutenção diária
+  zelador/             agentes que vigiam a wiki: coordenador, cinco agentes, orçamento e tarefas
+  banco/               cliente do Supabase (db.py) e os arquivos SQL (sql/)
+  metricas/            painel semanal e relatório para o Make
+  comum/               caminhos de tudo (caminhos.py) e relógio
+tools/                 comandos de terminal: lint, worker do ingest, ingestão em lote, índice, zelador, avaliações
+web/                   páginas HTML do site (servidas em /static)
+prompts/               prompts do oráculo, da reescrita, do classificador, do compilador e do zelador
+evals/                 casos de avaliação, avaliadores e resultados
+tests/                 suíte determinística, sem rede
+docs/                  especificação, referência e operação do ingest; ingestão em lote; zelador; MCP; automação no Make
+.github/workflows/     worker do ingest, fechamento do PR e CI
+app.py                 só expõe a API para a Vercel (uvicorn app:app)
+```
+
+Documentação do ingest: [especificação](docs/especificacao-ingest.md), [referência técnica](docs/referencia-ingest.md) e [operação](docs/operacao-ingest.md). Automação: [Make](docs/automacao-make.md).
 
 ## Como rodar localmente
 
-1. Crie um projeto no Supabase e rode `supabase/schema.sql`, `supabase/ingest.sql` e `supabase/avaliacoes.sql` no SQL Editor.
+1. Crie um projeto no Supabase e rode `caex/banco/sql/schema.sql`, `caex/banco/sql/ingest.sql`, `caex/banco/sql/avaliacoes.sql` e `caex/banco/sql/zelador.sql` no SQL Editor.
 2. Copie `.env.example` para `.env` e preencha a chave do Gemini, a URL e a chave secreta do Supabase.
 3. Instale e rode:
 
@@ -153,7 +185,7 @@ python3 tools/lint_wiki.py                  # revisão da wiki
 python3 tools/testar_banco.py               # conexão com o Supabase
 python3 tools/indexar.py                    # vetores da busca (1ª vez baixa ~135 MB do modelo)
 python3 tools/avaliar_busca.py              # busca: palavras x vetores x híbrida, sem cota
-python3 tools/zelador.py --hoje 2030-05-15  # um ciclo do zelador (a wiki fictícia fica em 2030)
+python3 tools/zelador.py ciclo --sem-modelo --local --hoje 2030-05-15  # um ciclo do zelador, sem cota
 python3 tools/run_evals.py                  # oráculo (usa o Gemini)
 python3 tools/run_evals_reescrita.py        # reescrita (usa o Gemini)
 python3 tools/run_evals_ingest.py           # ingest (usa o Gemini)
@@ -161,58 +193,30 @@ python3 tools/run_evals_ingest.py           # ingest (usa o Gemini)
 
 O eval do ingest respeita o plano gratuito do Gemini: espaça as chamadas e, se a cota diária acabar, permite continuar depois com `--retomar <relatório>`. `--apenas I07 I11` roda casos específicos e `--juiz <modelo>` troca o modelo avaliador.
 
-## Zelador: prévia e versão real
+## Zelador: a orquestração de agentes
 
-### O que é
-
-Uma wiki envelhece: um evento marcado acontece e ninguém registra o resultado, uma página fica em
-rascunho para sempre, uma pergunta continua sem resposta. O zelador é um agente que **lê a wiki
-periodicamente e faz uma lista de tarefas para a gestão**. Ele não corrige nada: só aponta o que
-precisa de atenção e em qual página. Quem resolve é uma pessoa, pelo ingest ou editando a wiki.
-
-### Como usar a prévia
-
-```bash
-python3 tools/zelador.py --hoje 2030-05-15   # a wiki fictícia fica em 2030; sem --hoje, usa a data de hoje
-```
-
-Exemplo de tarefa que ele cria:
+Uma wiki envelhece: um evento acontece e ninguém registra o resultado, uma pergunta continua sem
+resposta, duas páginas passam a se contradizer. O zelador vigia isso e **faz uma lista de tarefas para
+a gestão**. O modelo aponta, o código confere e uma pessoa decide.
 
 ```text
-[alta] validade · wiki/decisoes/semana-de-integracao.md
-    Prazo passou sem desfecho: "A Semana de Integração de 22/04/2030 começará às 14h, no
-    Auditório Central." (22/04/2030). Aconteceu? Falta a fonte do resultado.
+evento do chat, ronda diária ou terminal
+        ▼
+coordenador (modelo barato) propõe quais agentes rodar
+        ▼
+código confere: a ferramenta existe? há motivo? cabe no orçamento?
+        ▼
+auditor de validade · caçador de lacunas · detector de contradição · moderador · acompanhamento
+        ▼
+tarefas em /zelador → a gestão marca como feita ou descarta
 ```
 
-As tarefas aparecem no terminal e ficam em `zelador/tarefas.json`. A prévia tem três agentes,
-todos feitos de regras simples, sem modelo de IA:
+```bash
+python3 tools/zelador.py ciclo --sem-modelo --local --hoje 2030-05-15   # sem chave e sem custo
+python3 tools/zelador.py tarefas --local
+```
 
-| Agente | O que procura | Tarefa que cria |
-|---|---|---|
-| Validade | Frase com data no futuro ("será", "começará", "até", "prazo") cuja data já passou, numa página que não foi atualizada depois | "Prazo passou sem desfecho" (prioridade alta) |
-| Validade | Página em rascunho sem revisão há mais de 30 dias | "Rascunho parado" (baixa) |
-| Lacunas | Itens da seção "O que ainda não sabemos" de cada página | "Procurar fonte para: ..." (média) |
-| Fontes | Fonte registrada no manifesto que nenhuma página cita | "Fonte sem página" (média) |
-
-### Como é na versão real
-
-No CA que inspirou esta demonstração, o zelador roda sozinho e faz mais coisas:
-
-- **Quando roda:** uma vez por dia (cron da Vercel) e também quando algo acontece no banco, por
-  exemplo uma pergunta do chat que ficou sem resposta.
-- **Quem decide o que rodar:** um coordenador (modelo barato) olha o que mudou desde o último
-  ciclo e escolhe quais agentes rodar, dentro de um orçamento por ciclo. As regras grátis sempre rodam.
-- **Agentes com modelo:**
-  - *detector de contradição:* compara as páginas que mudaram com as de tema parecido e aponta
-    afirmações incompatíveis. Se o trecho citado não existir na página, a tarefa é descartada;
-  - *caçador de lacunas:* agrupa por tema as perguntas do chat que ficaram sem resposta e as que
-    membros marcaram como lacuna;
-  - *validade:* além das regras daqui, confirma com um modelo barato e vigia normas oficiais
-    antigas e mandatos vencidos.
-- **Onde ficam as tarefas:** no Supabase, com uma página no site para a gestão ver e fechar.
-
-O princípio é o mesmo nas duas versões: **o modelo aponta, o código faz e uma pessoa decide.**
-Nenhum agente altera a wiki.
+O que cada agente faz, os limites impostos no código e como ligar no site: [docs/zelador.md](docs/zelador.md).
 
 ## Próximos passos
 

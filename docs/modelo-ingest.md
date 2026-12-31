@@ -1,7 +1,7 @@
 # Escolha do modelo do ingest
 
 A autoridade continua sendo `docs/especificacao-ingest.md` (§11 e §13.2). Este
-documento registra como a constante `config_ingestao.MODELO_INGEST` deve ser
+documento registra como a constante `config.MODELO_INGEST` deve ser
 escolhida com evidência real e o que fazer enquanto a comparação ao vivo não
 puder ser executada.
 
@@ -45,7 +45,7 @@ O relatório registra explicitamente:
    caro, que passa em todos os casos**. Se o leve passar, ele fica.
 3. Se nenhum passar em todos os casos, `modelo_escolhido` fica `null` e
    `MODELO_INGEST` não muda.
-4. Registre a escolha em `config_ingestao.MODELO_INGEST` com um commit em
+4. Registre a escolha em `config.MODELO_INGEST` com um commit em
    português e cite o relatório no corpo do commit ou do PR.
 
 ## Limites

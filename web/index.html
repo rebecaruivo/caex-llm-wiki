@@ -1,0 +1,819 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Oráculo do CAEX</title>
+  <meta name="description" content="Perguntas sobre o Centro Acadêmico, respondidas só com a wiki e com a fonte de cada informação. Dados fictícios.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
+  <script>
+    // Aplica o tema antes de pintar a página, para não piscar.
+    (function () {
+      let salvo = null;
+      try { salvo = localStorage.getItem("oraculo-tema"); } catch (e) { /* sem armazenamento */ }
+      const escuro = salvo ? salvo === "escuro" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.dataset.theme = escuro ? "dark" : "light";
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/oraculo.css">
+</head>
+<body>
+  <header class="topo">
+    <div class="topo-dentro">
+      <a class="marca" href="/">
+        <span class="marca-nome">Oráculo</span>
+        <span class="marca-sigla">CAEX</span>
+      </a>
+      <nav class="nav-topo" aria-label="Principal">
+        <a href="/" aria-current="page">Perguntar</a>
+        <a href="/wiki">Wiki</a>
+        <a href="/painel">Painel</a>
+        <a href="/revisar">Revisar wiki</a>
+        <a href="/zelador">Zelador</a>
+        <a href="/enviar">Adicionar fonte</a>
+      </nav>
+      <div class="topo-acoes">
+        <a class="or-btn or-btn--secondary or-btn--sm ir-historico" href="#historico">Histórico</a>
+        <button class="or-btn or-btn--secondary or-btn--sm" type="button" id="botao-tema">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5.25"></circle><path d="M8 2.75a5.25 5.25 0 010 10.5z" fill="currentColor" stroke="none"></path></svg>
+          <span id="rotulo-tema">Tema escuro</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="corpo">
+    <aside class="lado-esq" id="historico" aria-label="Histórico de chats do CA">
+      <button class="or-btn or-btn--secondary novo-chat" type="button" id="novo-chat">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg>
+        Novo chat
+      </button>
+      <section class="historico">
+        <h2 class="rotulo-secao">Histórico do CA</h2>
+        <p class="historico-nota">Compartilhado com todo o CA. Qualquer pessoa pode apagar um chat.</p>
+        <div id="lista-historico"><p class="historico-status">Carregando o histórico…</p></div>
+        <p class="anuncio" id="anuncio" aria-live="polite"></p>
+      </section>
+    </aside>
+
+    <main class="principal" id="principal">
+      <div class="conteudo" id="conteudo"></div>
+      <form class="compositor or-ask" id="form-pergunta" novalidate>
+        <label class="oculto" for="pergunta">Sua pergunta sobre o CAEX</label>
+        <div class="or-ask__box">
+          <textarea class="or-ask__input" id="pergunta" rows="1" maxlength="500"
+            placeholder="Ex.: Quando será a Semana de Integração?" aria-describedby="dica-pergunta contador"></textarea>
+          <button class="or-btn or-btn--primary" type="submit" id="botao-enviar" disabled>
+            Perguntar
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"></path></svg>
+          </button>
+        </div>
+        <div class="or-ask__hint">
+          <span class="dica" id="dica-pergunta" aria-live="polite">O histórico é visto por todo o CA: não escreva dados pessoais. Enter envia.</span>
+          <span class="contador" id="contador">0/500</span>
+        </div>
+      </form>
+    </main>
+
+    <aside class="lado-dir" aria-label="Fontes e informações da wiki">
+      <section id="painel-fontes" tabindex="-1">
+        <h2 class="painel-titulo">Fontes desta resposta</h2>
+        <p class="painel-nota" id="nota-fontes">Faça uma pergunta para ver de onde vem cada informação.</p>
+        <ul class="lista-fontes" id="lista-fontes"></ul>
+      </section>
+      <section class="secao-lado">
+        <h2 class="rotulo-secao" style="margin-bottom: 12px;">Como ler as respostas</h2>
+        <dl class="legenda">
+          <dt><span class="or-kind or-kind--regra">Regra</span></dt><dd>Norma escrita em fonte oficial.</dd>
+          <dt><span class="or-kind or-kind--decisao">Decisão</span></dt><dd>Registrada em ata. A mais recente vale.</dd>
+          <dt><span class="or-kind or-kind--pratica">Prática</span></dt><dd>Aconteceu assim, mas não é regra.</dd>
+          <dt><span class="or-kind or-kind--lacuna">Lacuna</span></dt><dd>A wiki ainda não sabe.</dd>
+        </dl>
+      </section>
+      <section class="secao-lado">
+        <h2 class="rotulo-secao" style="margin-bottom: 12px;">Sobre a base</h2>
+        <dl class="base" id="sobre-base"><dt>Carregando…</dt><dd></dd></dl>
+      </section>
+    </aside>
+  </div>
+
+  <footer class="rodape">
+    <p>O CAEX e todos os dados desta wiki são fictícios. As respostas são geradas por IA a partir da wiki e podem conter erros: confira as fontes.</p>
+  </footer>
+  <noscript><p>Ative o JavaScript para consultar a wiki.</p></noscript>
+
+  <script>
+    /* ===== Configuração ===== */
+    // Perguntas de exemplo. "pagina" liga a pergunta a uma página da wiki para mostrar
+    // quantas fontes ela tem. Sem página = lacuna proposital.
+    const EXEMPLOS = [
+      { pergunta: "Quando será a Semana de Integração?", tema: "Eventos", pagina: "Semana de Integração" },
+      { pergunta: "Como crio um grupo de trabalho?", tema: "Grupos de trabalho", pagina: "Grupos de trabalho" },
+      { pergunta: "Como funciona a votação na assembleia?", tema: "Assembleia", pagina: "Assembleia" },
+      { pergunta: "Qual é o quórum mínimo de uma assembleia?", tema: null, pagina: null }
+    ];
+    const LIMITE = 500;
+    const ALERTA = 450;
+    const FRASE_LACUNA = "Não encontrei isso na wiki";
+    const DICA = "O histórico é visto por todo o CA: não escreva dados pessoais. Enter envia.";
+    const ETAPAS = ["Pergunta enviada", "Procurando nas páginas da wiki", "Conferindo as fontes citadas"];
+    const TIPOS = { regra: "Regra", decisao: "Decisão", pratica: "Prática observada", lacuna: "Lacuna" };
+
+    const ICONES = {
+      lixeira: "M2.75 4.25h10.5M6.25 4.25V2.75h3.5v1.5M4.25 4.25l.6 9h6.3l.6-9M6.75 6.75v4M9.25 6.75v4",
+      seta: "M3 8h10M9 4l4 4-4 4",
+      rascunho: "M5 2.75h7l3 3v11.5H5zM8 9h4M8 12h4",
+      alerta: "M10 3l7.5 13.5h-15zM10 8.5v3.5M10 14.25v.5",
+      lapis: "M2 10l1-3 5-5 2 2-5 5-3 1z"
+    };
+
+    /* ===== Estado ===== */
+    let wiki = null;
+    let metricas = null;          // { perguntas, reaproveitadas } ou null se indisponível
+    let chats = [];               // histórico do CA (lista resumida)
+    let historicoOk = false;      // false quando o histórico não carregou
+    let chatAtual = null;         // { id, titulo, mensagens: [...] }
+    let ativa = null;             // índice da mensagem cujas fontes aparecem no painel
+    let fonteAberta = null;
+    let confirmando = null;       // id do chat com a confirmação de apagar aberta
+    let erroApagar = "";
+    let controlador = null;
+    let pendente = null;          // { pergunta, etapa }
+    let avisoTopo = null;         // aviso no topo da conversa (ex.: chat apagado)
+
+    /* ===== Utilitários ===== */
+    // Todo texto entra com textContent. A resposta vem de um modelo e é tratada como não confiável.
+    function el(tag, props, filhos) {
+      const node = document.createElement(tag);
+      for (const [chave, valor] of Object.entries(props || {})) {
+        if (valor == null || valor === false) continue;
+        if (chave === "text") node.textContent = String(valor);
+        else if (chave === "class") node.className = valor;
+        else if (chave === "on") for (const [ev, fn] of Object.entries(valor)) node.addEventListener(ev, fn);
+        else if (chave === "disabled") node.disabled = true;
+        else node.setAttribute(chave, String(valor));
+      }
+      for (const filho of filhos || []) {
+        if (filho) node.appendChild(typeof filho === "string" ? document.createTextNode(filho) : filho);
+      }
+      return node;
+    }
+    function svg(caminho, tamanho) {
+      const ns = "http://www.w3.org/2000/svg";
+      const s = document.createElementNS(ns, "svg");
+      s.setAttribute("viewBox", tamanho === 20 ? "0 0 20 20" : tamanho === 12 ? "0 0 12 12" : "0 0 16 16");
+      s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor");
+      s.setAttribute("stroke-width", tamanho === 12 ? "1.3" : "1.5"); s.setAttribute("aria-hidden", "true");
+      if (tamanho === 16) { s.setAttribute("width", "16"); s.setAttribute("height", "16"); }
+      const p = document.createElementNS(ns, "path"); p.setAttribute("d", caminho); s.appendChild(p);
+      return s;
+    }
+    function limpar(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+    function anunciar(texto) { document.getElementById("anuncio").textContent = texto; }
+    function dataCurta(iso) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ""));
+      return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
+    }
+    function quando(iso) {
+      const d = new Date(iso);
+      if (isNaN(d)) return "";
+      const hora = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+      const hoje = new Date(); const ontem = new Date(); ontem.setDate(hoje.getDate() - 1);
+      if (d.toDateString() === hoje.toDateString()) return `Hoje · ${hora}`;
+      if (d.toDateString() === ontem.toDateString()) return `Ontem · ${hora}`;
+      return `${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} · ${hora}`;
+    }
+    function urlSegura(u) { return typeof u === "string" && /^https:\/\//i.test(u) ? u : null; }
+    async function pedirJson(url, opcoes) {
+      const r = await fetch(url, opcoes);
+      let corpo = null;
+      if (r.status !== 204) { try { corpo = await r.json(); } catch (e) { corpo = null; } }
+      return { status: r.status, ok: r.ok, corpo };
+    }
+
+    /* ===== Tema ===== */
+    function aplicarRotuloTema() {
+      const escuro = document.documentElement.dataset.theme === "dark";
+      document.getElementById("rotulo-tema").textContent = escuro ? "Tema claro" : "Tema escuro";
+      document.getElementById("botao-tema").setAttribute("aria-label", escuro ? "Mudar para o tema claro" : "Mudar para o tema escuro");
+    }
+    document.getElementById("botao-tema").addEventListener("click", () => {
+      const escuro = document.documentElement.dataset.theme !== "dark";
+      document.documentElement.dataset.theme = escuro ? "dark" : "light";
+      try { localStorage.setItem("oraculo-tema", escuro ? "escuro" : "claro"); } catch (e) { /* sem armazenamento */ }
+      aplicarRotuloTema();
+    });
+
+    /* ===== Wiki ===== */
+    function catalogo() {
+      const mapa = new Map();
+      for (const f of (wiki && wiki.fontes) || []) if (f && f.id) mapa.set(String(f.id), f);
+      return mapa;
+    }
+    function paginas() { return (wiki && wiki.paginas) || []; }
+    async function buscarWiki() {
+      try {
+        const r = await pedirJson("/api/wiki");
+        if (r.ok) wiki = r.corpo;
+      } catch (e) { wiki = null; }
+      desenharBase();
+      desenharConteudo();
+    }
+    function desenharBase() {
+      const dl = document.getElementById("sobre-base");
+      limpar(dl);
+      if (!wiki) { dl.append(el("dt", { text: "Não foi possível carregar os dados da wiki." }), el("dd")); return; }
+      const linhas = [
+        ["Páginas", paginas().length],
+        ["Fontes em uso", (wiki.fontes || []).length],
+        ["Documentos faltando", (wiki.ainda_nao_cobre || []).length],
+        ["Atualizada em", dataCurta(wiki.atualizado_em) || "—"]
+      ];
+      if (metricas && metricas.perguntas > 0) {
+        const pct = Math.round((100 * metricas.reaproveitadas) / metricas.perguntas);
+        linhas.push(["Respostas reaproveitadas", `${pct}% · ${metricas.reaproveitadas} de ${metricas.perguntas}`]);
+      }
+      for (const [rotulo, valor] of linhas) {
+        dl.append(el("dt", { text: rotulo }), el("dd", { class: rotulo === "Atualizada em" ? "mono" : "", text: String(valor) }));
+      }
+    }
+
+    // Quantas perguntas foram respondidas pelo cache, sem chamar o modelo.
+    async function buscarMetricas() {
+      try {
+        const r = await pedirJson("/api/metricas");
+        metricas = r.ok ? r.corpo : null;
+      } catch (e) { metricas = null; }
+      desenharBase();
+    }
+
+    /* ===== Leitura da resposta ===== */
+    function ehAviso(linha) { const t = linha.trim(); return /^[-*_\s]*aviso\b/i.test(t) && /rascunho/i.test(t); }
+
+    // Separa a resposta bruta do modelo em partes que a tela sabe mostrar.
+    function analisar(bruta, invalidas) {
+      let texto = String(bruta || "").replace(/\r\n/g, "\n");
+      const linhas = texto.split("\n");
+      const temAviso = linhas.some(ehAviso);
+      texto = linhas.filter((l) => !ehAviso(l)).join("\n").trim();
+
+      const primeira = texto.split("\n").map((l) => l.trim()).find(Boolean) || "";
+      const lacuna = primeira.replace(/^[-*_\s]+/, "").startsWith(FRASE_LACUNA);
+
+      let tipo = lacuna ? "lacuna" : null;
+      const frase = /(^|\n|(?<=[.!?])\s+)Trata-se de uma?\s+(regra|decis[aã]o|pr[aá]tica(?: observada)?)\b[^.\n]*\.?/i;
+      const achado = frase.exec(texto);
+      if (achado) {
+        if (!tipo) tipo = /regra/i.test(achado[2]) ? "regra" : /decis/i.test(achado[2]) ? "decisao" : "pratica";
+        texto = (texto.slice(0, achado.index) + texto.slice(achado.index + achado[0].length)).replace(/\n{3,}/g, "\n\n").trim();
+      }
+
+      const cat = catalogo();
+      const ruins = new Set(invalidas || []);
+      const ids = [];
+      texto.replace(/\[fonte:\s*([^\]]+?)\s*\]/g, (_, id) => {
+        const limpo = id.trim();
+        if (cat.has(limpo) && !ruins.has(limpo) && !ids.includes(limpo)) ids.push(limpo);
+        return "";
+      });
+      const emRascunho = temAviso || paginas().some((p) => p.status === "rascunho" && (p.fontes || []).some((f) => ids.includes(f)));
+      const emails = [...new Set(texto.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || [])];
+      return { texto, tipo, lacuna, ids, emRascunho, emails, ruins };
+    }
+
+    function adicionarInline(pai, texto, ctx) {
+      const re = /\s*\[fonte:\s*([^\]]+?)\s*\]|\*\*([^*]+)\*\*/g;
+      let ultimo = 0; let m;
+      while ((m = re.exec(texto))) {
+        if (m.index > ultimo) pai.appendChild(document.createTextNode(texto.slice(ultimo, m.index)));
+        if (m[1]) {
+          const id = m[1].trim();
+          pai.appendChild(document.createTextNode(" "));
+          pai.appendChild(botaoCitacao(id, ctx));
+        } else {
+          const forte = el("strong"); adicionarInline(forte, m[2], ctx); pai.appendChild(forte);
+        }
+        ultimo = m.index + m[0].length;
+      }
+      if (ultimo < texto.length) pai.appendChild(document.createTextNode(texto.slice(ultimo)));
+    }
+
+    function botaoCitacao(id, ctx) {
+      const valida = catalogo().has(id) && !ctx.ruins.has(id);
+      if (!valida) {
+        return el("span", { class: "or-cite or-cite--invalida", title: "Esta citação não corresponde a nenhuma fonte da wiki.", text: id }, [
+          el("span", { class: "oculto", text: " (citação inválida)" })
+        ]);
+      }
+      const aberta = ativa === ctx.indice && fonteAberta === id;
+      return el("button", {
+        type: "button", class: "or-cite", "aria-expanded": aberta ? "true" : "false",
+        "aria-label": `Fonte ${id}`, text: id,
+        on: { click: () => abrirFonte(ctx.indice, id) }
+      });
+    }
+
+    function renderizarBlocos(destino, texto, ctx) {
+      for (const bloco of String(texto || "").split(/\n{2,}/)) {
+        const linhas = bloco.split("\n").map((l) => l.trim()).filter(Boolean);
+        let i = 0;
+        while (i < linhas.length) {
+          if (/^[-*]\s+/.test(linhas[i])) {
+            const ul = el("ul");
+            while (i < linhas.length && /^[-*]\s+/.test(linhas[i])) {
+              const li = el("li"); adicionarInline(li, linhas[i].replace(/^[-*]\s+/, ""), ctx); ul.appendChild(li); i += 1;
+            }
+            destino.appendChild(ul);
+          } else {
+            const partes = [];
+            while (i < linhas.length && !/^[-*]\s+/.test(linhas[i])) { partes.push(linhas[i]); i += 1; }
+            const p = el("p"); adicionarInline(p, partes.join(" "), ctx); destino.appendChild(p);
+          }
+        }
+      }
+    }
+
+    function textoParaCopiar(texto) {
+      return texto.replace(/\s*\[fonte:\s*([^\]]+?)\s*\]/g, " [$1]").replace(/\*\*([^*]+)\*\*/g, "$1").trim();
+    }
+
+    /* ===== Histórico ===== */
+    async function carregarHistorico() {
+      try {
+        const r = await pedirJson("/api/chats");
+        if (!r.ok) throw new Error(String(r.status));
+        chats = Array.isArray(r.corpo) ? r.corpo : [];
+        historicoOk = true;
+      } catch (e) {
+        historicoOk = false;
+      }
+      desenharHistorico();
+    }
+
+    function desenharHistorico() {
+      const alvo = document.getElementById("lista-historico");
+      limpar(alvo);
+      if (!historicoOk) {
+        alvo.append(
+          el("p", { class: "historico-status", text: "Não foi possível carregar o histórico agora." }),
+          el("button", { type: "button", class: "or-btn or-btn--quiet or-btn--sm", text: "Tentar de novo", on: { click: carregarHistorico } })
+        );
+        return;
+      }
+      if (!chats.length) {
+        alvo.appendChild(el("p", { class: "historico-vazio", text: "Nenhum chat ainda. As perguntas de todo o CA aparecem aqui." }));
+        return;
+      }
+      const ul = el("ul", { class: "lista-chats" });
+      for (const c of chats) {
+        const li = el("li");
+        if (confirmando === c.id) li.appendChild(caixaConfirmar(c));
+        else {
+          const n = Number(c.perguntas) || 0;
+          li.appendChild(el("div", { class: "chat-linha" }, [
+            el("button", {
+              type: "button", class: "chat-abrir", "aria-current": chatAtual && chatAtual.id === c.id ? "true" : "false",
+              on: { click: () => abrirChat(c.id) }
+            }, [
+              el("span", { class: "chat-titulo", text: c.titulo }),
+              el("span", { class: "chat-meta", text: `${quando(c.atualizado_em)} · ${n === 1 ? "1 pergunta" : `${n} perguntas`}` })
+            ]),
+            el("button", {
+              type: "button", class: "chat-apagar", "aria-label": `Apagar o chat ${c.titulo}`, title: "Apagar chat",
+              "data-apagar": c.id, on: { click: () => { confirmando = c.id; erroApagar = ""; anunciar(""); desenharHistorico(); focarConfirmacao(); } }
+            }, [svg(ICONES.lixeira, 16)])
+          ]));
+        }
+        ul.appendChild(li);
+      }
+      alvo.appendChild(ul);
+    }
+
+    function caixaConfirmar(c) {
+      const cancelar = () => {
+        confirmando = null; desenharHistorico();
+        const b = document.querySelector(`[data-apagar="${CSS.escape(c.id)}"]`); if (b) b.focus();
+      };
+      return el("div", { class: "confirmar", role: "group", "aria-labelledby": "confirmar-titulo" }, [
+        el("p", { class: "confirmar-titulo", id: "confirmar-titulo", text: "Apagar este chat para todo o CA?" }),
+        el("p", { class: "confirmar-texto", text: `“${c.titulo}” some do histórico de todos. Não dá para desfazer.` }),
+        el("div", { class: "confirmar-botoes" }, [
+          el("button", { type: "button", class: "or-btn or-btn--danger or-btn--sm", id: "confirmar-apagar", text: "Apagar chat", on: { click: () => apagarChat(c.id) } }),
+          el("button", { type: "button", class: "or-btn or-btn--secondary or-btn--sm", text: "Cancelar", on: { click: cancelar, keydown: (e) => { if (e.key === "Escape") cancelar(); } } })
+        ]),
+        erroApagar ? el("p", { class: "confirmar-erro", role: "alert", text: erroApagar }) : null
+      ]);
+    }
+    function focarConfirmacao() { const b = document.getElementById("confirmar-apagar"); if (b) b.focus(); }
+
+    async function apagarChat(id) {
+      const botao = document.getElementById("confirmar-apagar");
+      if (botao) { botao.disabled = true; botao.textContent = "Apagando…"; }
+      try {
+        const r = await pedirJson(`/api/chats/${encodeURIComponent(id)}`, { method: "DELETE" });
+        // 404 também conta como apagado: outra pessoa chegou antes.
+        if (!r.ok && r.status !== 404) throw new Error(String(r.status));
+        confirmando = null;
+        if (chatAtual && chatAtual.id === id) irParaInicio();
+        anunciar("Chat apagado do histórico do CA.");
+        await carregarHistorico();
+        document.getElementById("novo-chat").focus();
+      } catch (e) {
+        erroApagar = "Não foi possível apagar agora. Tente de novo.";
+        desenharHistorico();
+        focarConfirmacao();
+      }
+    }
+
+    async function abrirChat(id) {
+      if (pendente) return;
+      confirmando = null; avisoTopo = null;
+      anunciar("Abrindo o chat…");
+      try {
+        const r = await pedirJson(`/api/chats/${encodeURIComponent(id)}`);
+        if (r.status === 404) {
+          anunciar("Este chat não existe mais. Alguém do CA pode ter apagado.");
+          if (chatAtual && chatAtual.id === id) irParaInicio();
+          await carregarHistorico();
+          return;
+        }
+        if (!r.ok || !r.corpo) throw new Error(String(r.status));
+        chatAtual = { id: r.corpo.id, titulo: r.corpo.titulo, mensagens: r.corpo.mensagens || [] };
+        ativa = chatAtual.mensagens.length ? chatAtual.mensagens.length - 1 : null;
+        fonteAberta = null;
+        anunciar("");
+        desenharTudo();
+        const titulo = document.getElementById("titulo-chat"); if (titulo) titulo.focus();
+      } catch (e) {
+        anunciar("Não foi possível abrir o chat agora.");
+      }
+    }
+
+    function irParaInicio() {
+      chatAtual = null; ativa = null; fonteAberta = null;
+      desenharTudo();
+    }
+
+    /* ===== Conversa ===== */
+    function desenharConteudo() {
+      const alvo = document.getElementById("conteudo");
+      limpar(alvo);
+      if (avisoTopo) alvo.appendChild(avisoTopo);
+
+      const mensagens = chatAtual ? chatAtual.mensagens : [];
+      if (!mensagens.length && !pendente) { alvo.appendChild(telaInicio()); return; }
+
+      if (chatAtual) {
+        alvo.appendChild(el("div", { class: "cabeca-chat" }, [
+          el("h1", { id: "titulo-chat", tabindex: "-1", text: chatAtual.titulo }),
+          el("span", { class: "chat-meta", text: mensagens.length ? `Iniciado ${quando(mensagens[0].criado_em).toLowerCase()}` : "" })
+        ]));
+      }
+      mensagens.forEach((m, i) => alvo.appendChild(cartaoMensagem(m, i)));
+      if (pendente) alvo.appendChild(cartaoPendente());
+    }
+
+    function telaInicio() {
+      const ul = el("ul", { class: "lista-exemplos" });
+      for (const item of EXEMPLOS) {
+        let meta = "Sem registro na wiki";
+        if (item.pagina) {
+          const p = paginas().find((x) => x.titulo === item.pagina);
+          const n = p ? (p.fontes || []).length : null;
+          meta = n == null ? item.tema : `${item.tema} · ${n} ${n === 1 ? "fonte" : "fontes"}`;
+        }
+        ul.appendChild(el("li", {}, [el("button", { type: "button", class: "exemplo", on: { click: () => enviar(item.pergunta) } }, [
+          el("span", { text: item.pergunta }),
+          el("span", { class: "exemplo-lado" }, [el("span", { class: "meta", text: meta }), svg(ICONES.seta, 16)])
+        ])]));
+      }
+      const data = dataCurta(wiki && wiki.atualizado_em);
+      return el("section", { class: "inicio" }, [
+        el("p", { class: "rotulo-secao", text: data ? `Wiki do CAEX · atualizada em ${data}` : "Wiki do CAEX" }),
+        el("h1", { text: "O que você quer saber?" }),
+        el("p", { class: "lead", text: "Respondo só com o que está na wiki do Centro Acadêmico, com a fonte de cada informação. Quando a wiki não tiver a resposta, eu digo e indico quem procurar." }),
+        el("div", { class: "exemplos" }, [el("h2", { class: "rotulo-secao", text: "Perguntas de exemplo" }), ul])
+      ]);
+    }
+
+    function aviso(classe, icone, titulo, corpo) {
+      return el("div", { class: `or-notice ${classe}`, role: "note" }, [
+        svg(icone, 20),
+        el("span", { class: "or-notice__title", text: titulo }),
+        el("div", { class: "or-notice__body" }, corpo)
+      ]);
+    }
+
+    function cartaoMensagem(m, indice) {
+      const a = analisar(m.resposta, m.citacoes_invalidas);
+      const ctx = { indice, ruins: a.ruins };
+      const cabeca = el("div", { class: "or-answer__head" });
+      if (a.tipo) cabeca.appendChild(el("span", { class: `or-kind or-kind--${a.tipo}`, text: TIPOS[a.tipo] }));
+      if (a.emRascunho) cabeca.appendChild(el("span", { class: "or-badge or-badge--rascunho" }, [svg(ICONES.lapis, 12), "Rascunho"]));
+
+      const corpo = el("div", { class: "or-answer__body" });
+      renderizarBlocos(corpo, a.texto, ctx);
+
+      const artigo = el("article", { class: indice === ativa ? "or-answer ativa" : "or-answer", "aria-label": `Pergunta: ${m.pergunta}` }, [
+        el("p", { class: "or-answer__q" }, ["Pergunta · ", el("b", { text: m.pergunta })]),
+        interpretacao(m),
+        cabeca, corpo
+      ]);
+
+      if (a.emRascunho) {
+        artigo.appendChild(aviso("or-notice--rascunho", ICONES.rascunho, "Página em rascunho",
+          [el("p", { text: "Ainda não foi validada por uma pessoa da gestão. Confira as fontes antes de usar." })]));
+      }
+      if (a.lacuna) artigo.appendChild(avisoLacuna(m, a));
+      if (m.modo === "sem_modelo") {
+        artigo.appendChild(aviso("or-notice--erro", ICONES.alerta, "Chat sem modelo de IA agora",
+          [el("p", { text: "Esta não é uma resposta da wiki: o chat só indicou páginas com palavras parecidas. Leia as páginas em Wiki, no menu do topo, ou pergunte de novo mais tarde." })]));
+      }
+
+      const partes = [quando(m.criado_em), a.ids.length === 0 ? "sem fontes" : a.ids.length === 1 ? "1 fonte" : `${a.ids.length} fontes`];
+      if (m.do_cache) partes.push("resposta reaproveitada");
+      if (m.modo === "reserva") partes.push("respondida pelo modelo reserva");
+      if (m.naoSalvo) partes.push("não salvo no histórico");
+      const retorno = el("p", { class: "retorno", role: "status" });
+      const acoes = el("div", { class: "acoes" });
+      if (a.ids.length) acoes.appendChild(el("button", { type: "button", class: "or-btn or-btn--quiet or-btn--sm", text: "Ver fontes", on: { click: () => abrirFonte(indice, null) } }));
+      acoes.appendChild(el("button", { type: "button", class: "or-btn or-btn--quiet or-btn--sm", text: "Copiar", on: { click: async () => {
+        try { await navigator.clipboard.writeText(textoParaCopiar(a.texto)); retorno.textContent = "Copiado"; }
+        catch (e) { retorno.textContent = "Não foi possível copiar."; }
+      } } }));
+      if (m.id && !m.naoSalvo) {
+        // Avaliação guardada no histórico: a última vale e todos veem.
+        const botoes = {};
+        const opcoes = a.lacuna ? [] : [["positiva", "Útil"], ["erro", "Informar erro"]];
+        for (const [tipo, rotulo] of opcoes) {
+          const botao = el("button", { type: "button", class: "or-btn or-btn--quiet or-btn--sm", text: rotulo, "aria-pressed": String(m.avaliacao === tipo) });
+          botao.addEventListener("click", () => avaliar(tipo, m, botoes, retorno));
+          botoes[tipo] = botao;
+          acoes.appendChild(botao);
+        }
+        if (m.avaliacao) retorno.textContent = AVALIADA[m.avaliacao] || "";
+      } else if (!a.lacuna) {
+        const informar = el("button", { type: "button", class: "or-btn or-btn--quiet or-btn--sm", text: "Informar erro" });
+        informar.addEventListener("click", () => registrar("erro", m, informar, retorno, "Enviado. A gestão vai revisar esta resposta."));
+        acoes.appendChild(informar);
+      }
+      artigo.appendChild(el("div", { class: "or-answer__foot" }, [el("span", { text: partes.filter(Boolean).join(" · ") }), acoes]));
+      artigo.appendChild(retorno);
+      return artigo;
+    }
+
+    // Mostra como o oráculo entendeu uma pergunta de continuação ("E quem organiza?").
+    function interpretacao(m) {
+      const base = (s) => String(s || "").toLowerCase().replace(/[?.!\s]+$/, "").trim();
+      if (!m.pergunta_interpretada || base(m.pergunta_interpretada) === base(m.pergunta)) return null;
+      return el("p", { class: "interpretada" }, ["Entendi como · ", el("b", { text: m.pergunta_interpretada })]);
+    }
+
+    function avisoLacuna(m, a) {
+      const corpo = [];
+      if (a.emails.length) {
+        corpo.push(el("p", { text: "Quem pode responder:" }));
+        const ul = el("ul", { class: "contatos" });
+        for (const email of a.emails) ul.appendChild(el("li", {}, [el("a", { href: `mailto:${email}`, text: email })]));
+        corpo.push(ul);
+      } else {
+        corpo.push(el("p", { text: "A wiki não indica um contato para este tema. Procure a gestão do CAEX." }));
+      }
+      const retorno = el("p", { class: "retorno", role: "status" });
+      const botao = el("button", { type: "button", class: "or-btn or-btn--secondary or-btn--sm", text: "Registrar como lacuna", "aria-pressed": String(m.avaliacao === "lacuna") });
+      if (m.id && !m.naoSalvo) {
+        botao.addEventListener("click", () => avaliar("lacuna", m, { lacuna: botao }, retorno));
+        if (m.avaliacao === "lacuna") retorno.textContent = AVALIADA.lacuna;
+      } else {
+        botao.addEventListener("click", () => registrar("lacuna", m, botao, retorno, "Registrado. A gestão vai avaliar."));
+      }
+      corpo.push(el("p", {}, [botao]), retorno);
+      return aviso("or-notice--lacuna", ICONES.rascunho, "A wiki não tem essa informação", corpo);
+    }
+
+    const AVALIADA = {
+      positiva: "Avaliada como útil. Obrigado!",
+      erro: "Erro informado. A gestão vai revisar esta resposta.",
+      lacuna: "Registrada como lacuna. A gestão vai avaliar.",
+    };
+
+    async function avaliar(tipo, m, botoes, retorno) {
+      const todos = Object.values(botoes);
+      todos.forEach((b) => { b.disabled = true; });
+      try {
+        const r = await pedirJson(`/api/mensagens/${encodeURIComponent(m.id)}/avaliacao`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tipo })
+        });
+        if (!r.ok) throw new Error(String(r.status));
+        m.avaliacao = tipo;
+        for (const [nome, b] of Object.entries(botoes)) b.setAttribute("aria-pressed", String(nome === tipo));
+        retorno.textContent = AVALIADA[tipo];
+      } catch (e) {
+        retorno.textContent = "Não foi possível registrar a avaliação agora. Tente de novo mais tarde.";
+      } finally {
+        todos.forEach((b) => { b.disabled = false; });
+      }
+    }
+
+    async function registrar(tipo, m, botao, retorno, sucesso) {
+      botao.disabled = true;
+      try {
+        const r = await pedirJson("/api/registros", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tipo, pergunta: m.pergunta, pergunta_interpretada: m.pergunta_interpretada || null, resposta: String(m.resposta || "").slice(0, 4000) })
+        });
+        if (!r.ok) throw new Error(String(r.status));
+        retorno.textContent = sucesso;
+      } catch (e) {
+        botao.disabled = false;
+        retorno.textContent = "Não foi possível registrar agora. Tente de novo mais tarde.";
+      }
+    }
+
+    function cartaoPendente() {
+      const lista = el("ol", { class: "etapas", "aria-label": "Andamento da consulta" });
+      ETAPAS.forEach((texto, i) => {
+        const estado = i < pendente.etapa ? "feita" : i === pendente.etapa ? "atual" : "pendente";
+        const leitor = estado === "feita" ? " (concluída)" : estado === "atual" ? " (em andamento)" : " (pendente)";
+        lista.appendChild(el("li", { class: `etapa ${estado}` }, [
+          el("span", { class: "etapa-marca", "aria-hidden": "true" }), el("span", {}, [texto, el("span", { class: "oculto", text: leitor })])
+        ]));
+      });
+      return el("article", { class: "or-answer", "aria-live": "polite", "aria-busy": "true" }, [
+        el("p", { class: "or-answer__q" }, ["Pergunta · ", el("b", { text: pendente.pergunta })]),
+        lista,
+        el("button", { type: "button", class: "or-btn or-btn--quiet or-btn--sm", style: "margin-top: 16px; margin-left: -8px;", text: "Cancelar", on: { click: cancelar } })
+      ]);
+    }
+
+    /* ===== Painel de fontes ===== */
+    function abrirFonte(indice, id) {
+      ativa = indice;
+      fonteAberta = id;
+      desenharTudo();
+      if (window.matchMedia("(max-width: 900px)").matches || !id) {
+        const alvo = id ? document.querySelector(`[data-fonte="${CSS.escape(id)}"]`) : document.getElementById("painel-fontes");
+        if (alvo) { alvo.scrollIntoView({ block: "center" }); alvo.focus({ preventScroll: true }); }
+      }
+    }
+
+    function desenharFontes() {
+      const ul = document.getElementById("lista-fontes");
+      const nota = document.getElementById("nota-fontes");
+      limpar(ul);
+      const m = chatAtual && ativa != null ? chatAtual.mensagens[ativa] : null;
+      if (!m) { nota.textContent = "Faça uma pergunta para ver de onde vem cada informação."; return; }
+      const a = analisar(m.resposta, m.citacoes_invalidas);
+      if (!a.ids.length) { nota.textContent = "Esta resposta não cita fontes da wiki."; return; }
+      nota.textContent = `Pergunta: “${m.pergunta}”. Clique numa citação para destacar a fonte.`;
+      const cat = catalogo();
+      for (const id of a.ids) {
+        const f = cat.get(id) || {};
+        const url = urlSegura(f.url);
+        const meta = [f.tipo ? String(f.tipo).replace(/-/g, " ") : "", dataCurta(f.data)].filter(Boolean).join(" · ");
+        ul.appendChild(el("li", { class: fonteAberta === id ? "fonte-cartao aberta" : "fonte-cartao", "data-fonte": id, tabindex: "-1" }, [
+          el("span", { class: "fonte-topo" }, [el("span", { class: "fonte-id", text: id })]),
+          el("span", { class: "fonte-titulo", text: f.titulo || id }),
+          meta ? el("span", { class: "fonte-meta", text: meta }) : null,
+          url ? el("a", { class: "fonte-link", href: url, target: "_blank", rel: "noopener noreferrer", text: "Abrir documento" }) : null
+        ]));
+      }
+    }
+
+    function desenharTudo() { desenharConteudo(); desenharHistorico(); desenharFontes(); }
+
+    /* ===== Envio ===== */
+    const area = document.getElementById("pergunta");
+    const botaoEnviar = document.getElementById("botao-enviar");
+    const form = document.getElementById("form-pergunta");
+    const dica = document.getElementById("dica-pergunta");
+    const contador = document.getElementById("contador");
+    let mensagemCampo = "";
+
+    function sincronizarCampo() {
+      area.style.height = "auto";
+      const linha = 24;
+      area.style.height = `${Math.min(Math.max(area.scrollHeight, 36), linha * 6 + 12)}px`;
+      area.style.overflowY = area.scrollHeight > linha * 6 + 12 ? "auto" : "hidden";
+      const n = area.value.length;
+      contador.textContent = `${n}/${LIMITE}`;
+      contador.classList.toggle("perto", n >= ALERTA);
+      botaoEnviar.disabled = !area.value.trim() || !!pendente;
+      const texto = n >= LIMITE ? "Limite de 500 caracteres" : mensagemCampo || DICA;
+      dica.textContent = texto;
+      form.classList.toggle("or-ask--erro", !!mensagemCampo || n >= LIMITE);
+      if (mensagemCampo) area.setAttribute("aria-invalid", "true"); else area.removeAttribute("aria-invalid");
+    }
+    area.addEventListener("input", () => { mensagemCampo = ""; sincronizarCampo(); });
+    area.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
+    });
+    form.addEventListener("submit", (e) => { e.preventDefault(); enviar(area.value); });
+
+    function passo(n) { if (pendente) { pendente.etapa = n; desenharConteudo(); } }
+
+    async function enviar(texto) {
+      if (pendente) return;
+      const pergunta = String(texto || "").trim();
+      if (pergunta.length < 3) { mensagemCampo = "Escreva uma pergunta com pelo menos 3 caracteres."; sincronizarCampo(); area.focus(); return; }
+      avisoTopo = null;
+      pendente = { pergunta, etapa: 0 };
+      const atual = new AbortController();
+      controlador = atual;
+      area.value = ""; mensagemCampo = ""; sincronizarCampo();
+      desenharConteudo();
+      try {
+        const corpo = { pergunta };
+        if (chatAtual) {
+          if (chatAtual.id) corpo.chat_id = chatAtual.id;
+          // As perguntas anteriores vão junto: se o histórico do banco falhar, o servidor ainda sabe do que se fala.
+          corpo.anteriores = chatAtual.mensagens.slice(-5).map((m) => m.pergunta_interpretada || m.pergunta);
+        }
+        const pedido = pedirJson("/api/perguntar", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(corpo), signal: atual.signal
+        });
+        passo(1);
+        const r = await pedido;
+        if (r.status === 404) {
+          // O chat foi apagado por outra pessoa enquanto você estava nele.
+          pendente = null;
+          chatAtual = null; ativa = null; fonteAberta = null;
+          avisoTopo = aviso("or-notice--erro", ICONES.alerta, "Este chat foi apagado por alguém do CA",
+            [el("p", { text: "Sua pergunta voltou para o campo. Envie de novo para começar um chat novo." })]);
+          area.value = pergunta; sincronizarCampo();
+          await carregarHistorico();
+          desenharTudo();
+          return;
+        }
+        if (r.status === 422) {
+          pendente = null; area.value = pergunta;
+          mensagemCampo = "Escreva uma pergunta com pelo menos 3 caracteres.";
+          sincronizarCampo(); desenharConteudo(); return;
+        }
+        if (!r.ok || !r.corpo || typeof r.corpo.resposta !== "string") throw new Error(String(r.status));
+        passo(2);
+        if (!wiki) await buscarWiki();
+        const dados = r.corpo;
+        const mensagem = {
+          pergunta, pergunta_interpretada: dados.pergunta_interpretada || null,
+          resposta: dados.resposta, fontes: dados.fontes || [],
+          citacoes_invalidas: dados.citacoes_invalidas || [], criado_em: new Date().toISOString(), naoSalvo: !dados.salvo,
+          do_cache: !!dados.do_cache, id: dados.mensagem_id || null, avaliacao: null,
+          modo: dados.modo || "modelo"
+        };
+        if (!chatAtual) chatAtual = { id: dados.chat_id, titulo: pergunta, mensagens: [] };
+        else if (dados.chat_id) chatAtual.id = dados.chat_id;
+        chatAtual.mensagens.push(mensagem);
+        ativa = chatAtual.mensagens.length - 1; fonteAberta = null;
+        pendente = null;
+        desenharTudo();
+        carregarHistorico();
+        buscarMetricas();
+      } catch (erro) {
+        if (erro && erro.name === "AbortError") return;
+        pendente = null;
+        avisoTopo = aviso("or-notice--erro", ICONES.alerta, "Não consegui consultar a wiki agora",
+          [el("p", { text: "Sua pergunta continua no campo. Tente de novo em alguns instantes." })]);
+        area.value = pergunta; sincronizarCampo();
+        desenharConteudo();
+        area.focus();
+      } finally {
+        if (controlador === atual) controlador = null;
+        sincronizarCampo();
+      }
+    }
+
+    function cancelar() {
+      if (!pendente) return;
+      const pergunta = pendente.pergunta;
+      if (controlador) controlador.abort();
+      pendente = null;
+      area.value = pergunta; sincronizarCampo();
+      desenharConteudo();
+      area.focus();
+    }
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && pendente) cancelar(); });
+
+    document.getElementById("novo-chat").addEventListener("click", () => {
+      if (pendente) return;
+      avisoTopo = null; confirmando = null;
+      irParaInicio();
+      area.focus();
+    });
+
+    // O histórico é de todo o CA: ao voltar para a aba, busca a versão mais nova.
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && !pendente) carregarHistorico(); });
+
+    aplicarRotuloTema();
+    sincronizarCampo();
+    desenharTudo();
+    buscarWiki();
+    carregarHistorico();
+    buscarMetricas();
+  </script>
+</body>
+</html>

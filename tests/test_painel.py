@@ -2,7 +2,7 @@
 import unittest
 from datetime import date
 
-import painel
+from caex.metricas import painel
 
 HOJE = date(2026, 11, 18)  # quarta-feira; semana atual começa em 16/11
 

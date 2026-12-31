@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zelador · Oráculo do CAEX</title>
+  <meta name="description" content="Tarefas que o zelador da wiki propôs para a gestão do CAEX.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
+  <script>
+    (function () {
+      let salvo = null;
+      try { salvo = localStorage.getItem("oraculo-tema"); } catch (e) { /* sem armazenamento */ }
+      const escuro = salvo ? salvo === "escuro" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.dataset.theme = escuro ? "dark" : "light";
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/oraculo.css">
+  <style>
+    .zelador { flex: 999 1 640px; min-width: 0; max-width: 880px; }
+    .zelador .inicio { padding-top: 24px; }
+    .filtros { display: flex; gap: 4px; flex-wrap: wrap; margin: 24px 0 12px; }
+    .filtro { height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius-md); background: transparent; color: var(--ink); font: 400 13px/16px var(--font-sans); cursor: pointer; }
+    .filtro[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); font-weight: 500; }
+    .tarefa { border: 1px solid var(--line); border-radius: var(--radius-md); padding: 16px; margin-bottom: 12px; background: var(--surface-raised); }
+    .tarefa h3 { margin: 6px 0 4px; font: 600 16px/24px var(--font-sans); }
+    .tarefa p { margin: 4px 0; font-size: 14px; line-height: 22px; }
+    .tarefa .meta { font: 500 12px/16px var(--font-mono); color: var(--ink-muted); }
+    .tarefa blockquote { margin: 8px 0; padding: 6px 12px; border-left: 3px solid var(--line-strong); color: var(--ink-muted); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
+    .tarefa pre { white-space: pre-wrap; font: 400 13px/20px var(--font-sans); background: var(--surface-sunken); padding: 8px 12px; border-radius: var(--radius-md); }
+    .acoes { display: flex; gap: 8px; margin-top: 12px; }
+    .ciclo { font-size: 13px; line-height: 20px; border-bottom: 1px solid var(--line); padding: 8px 0; }
+    .selo { display: inline-block; margin: 4px 0; padding: 2px 8px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); font: 500 12px/18px var(--font-sans); }
+    .notas { margin: 8px 0 0; padding-left: 18px; font-size: 13px; line-height: 20px; color: var(--ink-muted); }
+    .vazio { padding: 24px; border: 1px dashed var(--line-strong); border-radius: var(--radius-md); color: var(--ink-muted); font-size: 14px; }
+  </style>
+</head>
+<body>
+  <header class="topo">
+    <div class="topo-dentro">
+      <a class="marca" href="/"><span class="marca-nome">Oráculo</span><span class="marca-sigla">CAEX</span></a>
+      <nav class="nav-topo" aria-label="Principal">
+        <a href="/">Perguntar</a>
+        <a href="/wiki">Wiki</a>
+        <a href="/painel">Painel</a>
+        <a href="/revisar">Revisar wiki</a>
+        <a href="/zelador" aria-current="page">Zelador</a>
+        <a href="/enviar">Adicionar fonte</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="corpo">
+    <main class="zelador">
+      <section class="inicio">
+        <p class="rotulo-secao">Agente · acorda com eventos do chat e faz uma ronda diária</p>
+        <h1>Zelador da wiki</h1>
+        <p class="lead">Um agente coordenador acorda quando o chat não sabe responder (e numa ronda diária), decide o que verificar e acompanha as tarefas que abriu. Ele só propõe. Quem marca como feita ou descarta é a gestão.</p>
+      </section>
+      <div class="filtros" role="group" aria-label="Filtrar por situação" id="filtros"></div>
+      <div id="tarefas"></div>
+    </main>
+    <aside class="lado-dir" aria-label="Últimos ciclos">
+      <section>
+        <h2 class="painel-titulo" style="margin-bottom: 12px;">Últimos ciclos</h2>
+        <div id="ciclos"></div>
+      </section>
+    </aside>
+  </div>
+  <footer class="rodape"><p>O CAEX e todos os dados desta wiki são fictícios. Qualquer pessoa vê as tarefas; só a gestão muda a situação delas.</p></footer>
+
+  <script>
+    const SITUACOES = { aberta: "Abertas", feita: "Feitas", descartada: "Descartadas" };
+    let atual = "aberta";
+    function el(tag, attrs = {}, filhos = []) {
+      const n = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) { if (k === "text") n.textContent = v; else n.setAttribute(k, v); }
+      for (const f of [].concat(filhos)) if (f) n.append(f);
+      return n;
+    }
+    async function pedir(url, opcoes) {
+      const r = await fetch(url, opcoes);
+      const corpo = await r.json().catch(() => null);
+      if (!r.ok) throw new Error((corpo && corpo.detail) || "Falha ao carregar.");
+      return corpo;
+    }
+    function filtros() {
+      const caixa = document.getElementById("filtros"); caixa.replaceChildren();
+      for (const [chave, rotulo] of Object.entries(SITUACOES)) {
+        const b = el("button", { class: "filtro", type: "button", "aria-pressed": String(chave === atual), text: rotulo });
+        b.onclick = () => { atual = chave; filtros(); carregar(); };
+        caixa.append(b);
+      }
+    }
+    // O código da gestão fica só na memória desta aba.
+    let codigo = "";
+    async function mudar(id, status) {
+      codigo = codigo || (window.prompt("Código da gestão para mudar a tarefa:") || "").trim();
+      if (!codigo) return;
+      try {
+        await pedir(`/api/zelador/tarefas/${id}`, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": `Bearer ${codigo}` }, body: JSON.stringify({ status }) });
+        carregar();
+      } catch (e) { codigo = ""; window.alert(e.message); }
+    }
+    function cartao(t) {
+      const filhos = [
+        el("p", { class: "meta", text: `${t.agente} · prioridade ${t.prioridade} · ${String(t.criada_em || "").slice(0, 10)}` }),
+        el("h3", { text: t.titulo }),
+        t.parece_resolvida ? el("span", { class: "selo", text: `Parece resolvida: ${t.parece_resolvida}` }) : null,
+        el("p", { text: t.detalhe }),
+        ...(t.evidencias || []).map(e => el("blockquote", { text: `${e.pagina}: ${e.trecho}` })),
+        el("p", { text: `Ação sugerida: ${t.acao_sugerida}` }),
+      ];
+      if (t.quem_procurar) filhos.push(el("p", { text: `Quem procurar: ${t.quem_procurar}` }));
+      if ((t.acompanhamento || []).length) filhos.push(el("ul", { class: "notas" }, t.acompanhamento.map(n => el("li", { text: `${n.em}: ${n.nota}` }))));
+      if (t.rascunho_mensagem) filhos.push(el("p", { class: "meta", text: "Rascunho de pedido (revise antes de enviar):" }), el("pre", { text: t.rascunho_mensagem }));
+      const acoes = el("div", { class: "acoes" });
+      if (t.status === "aberta") {
+        const feita = el("button", { class: "or-btn or-btn--primary or-btn--sm", type: "button", text: t.parece_resolvida ? "Confirmar: resolvida" : "Marcar como feita" });
+        const descartar = el("button", { class: "or-btn or-btn--secondary or-btn--sm", type: "button", text: "Descartar" });
+        feita.onclick = () => mudar(t.id, "feita"); descartar.onclick = () => mudar(t.id, "descartada");
+        acoes.append(feita, descartar);
+      } else {
+        const reabrir = el("button", { class: "or-btn or-btn--secondary or-btn--sm", type: "button", text: "Reabrir" });
+        reabrir.onclick = () => mudar(t.id, "aberta"); acoes.append(reabrir);
+      }
+      filhos.push(acoes);
+      return el("article", { class: "tarefa" }, filhos);
+    }
+    async function carregar() {
+      const caixa = document.getElementById("tarefas");
+      try {
+        const lista = await pedir(`/api/zelador/tarefas?status=${atual}`);
+        if (!lista) return;
+        caixa.replaceChildren(...(lista.length ? lista.map(cartao) : [el("p", { class: "vazio", text: "Nenhuma tarefa aqui." })]));
+      } catch (e) { caixa.replaceChildren(el("p", { class: "vazio", text: e.message })); }
+      try {
+        const ciclos = await pedir("/api/zelador/ciclos?limite=7");
+        if (!ciclos) return;
+        document.getElementById("ciclos").replaceChildren(...(ciclos.length ? ciclos.map(c => el("div", { class: "ciclo" }, [
+          el("div", { class: "meta", text: String(c.iniciado_em).slice(0, 16).replace("T", " ") + " · " + ((c.gatilho && c.gatilho.tipo === "evento") ? `evento (${c.gatilho.motivo})` : ((c.gatilho && c.gatilho.tipo) || "cron")) }),
+          el("div", { text: (c.plano.executar.map(a => a.ferramenta).join(", ") || "nada a fazer") + ` · ${c.tarefas_novas} nova(s) · US$ ${Number(c.custo.total_usd).toFixed(4)}` }),
+        ])) : [el("p", { class: "vazio", text: "O zelador ainda não rodou." })]));
+      } catch (e) { /* sem ciclos */ }
+    }
+    filtros(); carregar();
+  </script>
+</body>
+</html>

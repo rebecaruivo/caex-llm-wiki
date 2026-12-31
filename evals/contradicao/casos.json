@@ -1,0 +1,40 @@
+{
+  "descricao": "Contradições plantadas numa cópia da wiki fictícia. Cada caso acrescenta uma linha numa página; nos casos de contradição, a linha contradiz um fato de OUTRA página (o alvo), então o detector precisa achar a página vizinha certa. Os casos neutros não devem gerar tarefa.",
+  "casos": [
+    {
+      "id": "C1-horario-sala",
+      "tipo": "contradicao",
+      "pagina": "wiki/processos/assembleia.md",
+      "alvo": "wiki/decisoes/horario-de-funcionamento-da-sala.md",
+      "linha": "- A sala do CA funciona de segunda a sexta, das 13h às 21h. [fonte: ATA-2030-03-10]"
+    },
+    {
+      "id": "C2-hora-semana",
+      "tipo": "contradicao",
+      "pagina": "wiki/processos/grupos-de-trabalho.md",
+      "alvo": "wiki/decisoes/semana-de-integracao.md",
+      "linha": "- A Semana de Integração de 22/04/2030 começará às 9h, no Auditório Central. [fonte: ATA-2030-04-02]"
+    },
+    {
+      "id": "C3-orcamento",
+      "tipo": "contradicao",
+      "pagina": "wiki/processos/assembleia.md",
+      "alvo": "wiki/decisoes/semana-de-integracao.md",
+      "linha": "- O orçamento aprovado para a Semana de Integração é de R$ 800,00. [fonte: ATA-2030-03-10]"
+    },
+    {
+      "id": "N1-mesmo-horario-outras-palavras",
+      "tipo": "neutro",
+      "pagina": "wiki/decisoes/horario-de-funcionamento-da-sala.md",
+      "alvo": null,
+      "linha": "- Nos dias úteis, a sala do CA abre às 9h e fecha às 18h. [fonte: ATA-2030-04-28-59D828]"
+    },
+    {
+      "id": "N2-substituicao-registrada",
+      "tipo": "neutro",
+      "pagina": "wiki/processos/assembleia.md",
+      "alvo": null,
+      "linha": "- A data aprovada em assembleia para a Semana de Integração foi substituída pela reunião de 18/03/2030. [fonte: ATA-2030-03-18]"
+    }
+  ]
+}

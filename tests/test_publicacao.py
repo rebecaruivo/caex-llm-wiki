@@ -6,7 +6,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import ingerir
+from caex.ingestao import erros
+
+from caex.ingestao import manifesto
+
+from caex.ingestao.site import publicacao
 from tests.support import criar_repo, fonte
 
 
@@ -87,24 +91,24 @@ class PublicacaoBase(unittest.TestCase):
             gh=self.gh,
         )
         argumentos.update(mudancas)
-        return ingerir.publicar(fonte(), self.raiz, modelo, **argumentos)
+        return publicacao.publicar(fonte(), self.raiz, modelo, **argumentos)
 
 
 class SourceIdPublicacaoTest(unittest.TestCase):
     def test_sufixo_hexadecimal_sempre_presente(self):
-        sid = ingerir.gerar_source_id(
+        sid = manifesto.gerar_source_id(
             "ata", "2030-04-10", set(), "texto", sufixo_sempre=True
         )
         self.assertRegex(sid, r"^ATA-2030-04-10-[0-9A-F]{6}$")
 
     def test_colisao_cresce_6_8_10(self):
-        sid6 = ingerir.gerar_source_id(
+        sid6 = manifesto.gerar_source_id(
             "ata", "2030-04-10", set(), "x", sufixo_sempre=True
         )
-        sid8 = ingerir.gerar_source_id(
+        sid8 = manifesto.gerar_source_id(
             "ata", "2030-04-10", {sid6}, "x", sufixo_sempre=True
         )
-        sid10 = ingerir.gerar_source_id(
+        sid10 = manifesto.gerar_source_id(
             "ata", "2030-04-10", {sid6, sid8}, "x", sufixo_sempre=True
         )
         self.assertRegex(sid8, r"^ATA-2030-04-10-[0-9A-F]{8}$")
@@ -113,7 +117,7 @@ class SourceIdPublicacaoTest(unittest.TestCase):
 
 class FonteDerivadaTest(PublicacaoBase):
     def test_substitui_span_exato_e_preserva_o_resto(self):
-        derivado = ingerir.fonte_derivada(
+        derivado = manifesto.fonte_derivada(
             "Rosa falou.\ncamiseta rosa.\nRosa votou.\n", ["Rosa"]
         )
         self.assertEqual(
@@ -123,13 +127,13 @@ class FonteDerivadaTest(PublicacaoBase):
 
     def test_arquivo_derivado_fica_na_pasta_do_tipo(self):
         self.assertEqual(
-            ingerir.arquivo_fonte_derivada("REL-2030-04-10-ABCDEF", "outro"),
-            "sources/relatos/REL-2030-04-10-ABCDEF.md",
+            manifesto.arquivo_fonte_derivada("REL-2030-04-10-ABCDEF", "outro"),
+            "fontes/relatos/REL-2030-04-10-ABCDEF.md",
         )
 
     def test_derivado_e_gravado_byte_a_byte(self):
         texto = "Rosa falou.\r\ncamiseta rosa.\n"
-        resultado = ingerir.preparar_publicacao(
+        resultado = publicacao.preparar_publicacao(
             self.raiz,
             fonte(texto=texto, titulo="Ata da Rosa"),
             "ATA-2030-04-10-ABCDEF",
@@ -146,7 +150,7 @@ class FonteDerivadaTest(PublicacaoBase):
 class ManifestoTest(PublicacaoBase):
     def test_entrada_tem_campos_obrigatorios_e_titulo_sanitizado(self):
         fonte_ = fonte(titulo="Ata da Rosa", texto="A assembleia aprovou.")
-        resultado = ingerir.publicar(
+        resultado = publicacao.publicar(
             fonte_,
             self.raiz,
             modelo_adiciona,
@@ -156,31 +160,31 @@ class ManifestoTest(PublicacaoBase):
             gh=self.gh,
         )
         self.assertEqual(resultado["status"], "aguardando_revisao")
-        manifesto = json.loads(
-            (self.raiz / "sources/manifest.json").read_text(encoding="utf-8")
+        registrados = json.loads(
+            (self.raiz / "fontes/manifest.json").read_text(encoding="utf-8")
         )
-        entrada = manifesto["fontes"][-1]
+        entrada = registrados["fontes"][-1]
         self.assertRegex(entrada["id"], r"^ATA-2030-04-10-[0-9A-F]{6}$")
         self.assertEqual(entrada["titulo"], "Ata da [nome removido]")
         self.assertEqual(entrada["tipo"], "ata")
         self.assertEqual(entrada["autoridade"], "ca-deliberativa")
         self.assertEqual(entrada["data"], "2030-04-10")
-        self.assertEqual(entrada["arquivo"], f"sources/atas/{entrada['id']}.md")
+        self.assertEqual(entrada["arquivo"], f"fontes/atas/{entrada['id']}.md")
         self.assertEqual(entrada["uso"], "wiki")
         self.assertEqual(entrada["origem"], "envio")
         self.assertEqual(entrada["submetido_em"], self.submetido_em)
-        self.assertEqual(entrada["hash"], ingerir.hash_conteudo(fonte_["texto"]))
+        self.assertEqual(entrada["hash"], manifesto.hash_conteudo(fonte_["texto"]))
 
     def test_colide_com_ids_de_jobs_injetados(self):
-        sid6 = ingerir.gerar_source_id(
+        sid6 = manifesto.gerar_source_id(
             "ata", "2030-04-10", set(), fonte()["texto"], sufixo_sempre=True
         )
         resultado = self.publicar(existentes=[sid6])
         self.assertRegex(resultado["source_id"], r"^ATA-2030-04-10-[0-9A-F]{8}$")
 
     def test_quarentena_nao_entra_no_manifesto_nem_grava_derivado(self):
-        antes = (self.raiz / "sources/manifest.json").read_text(encoding="utf-8")
-        resultado = ingerir.publicar(
+        antes = (self.raiz / "fontes/manifest.json").read_text(encoding="utf-8")
+        resultado = publicacao.publicar(
             fonte(),
             self.raiz,
             modelo_adiciona,
@@ -195,9 +199,9 @@ class ManifestoTest(PublicacaoBase):
         )
         self.assertEqual(resultado["status"], "quarentena")
         self.assertEqual(
-            (self.raiz / "sources/manifest.json").read_text(encoding="utf-8"), antes
+            (self.raiz / "fontes/manifest.json").read_text(encoding="utf-8"), antes
         )
-        self.assertEqual(list((self.raiz / "sources/atas").glob("ATA-2030-04-10-*")), [])
+        self.assertEqual(list((self.raiz / "fontes/atas").glob("ATA-2030-04-10-*")), [])
         self.assertEqual(self.git.chamadas, [])
         self.assertEqual(self.gh.chamadas, [])
 
@@ -209,10 +213,10 @@ class SemMudancasTest(PublicacaoBase):
         self.assertIsNone(resultado["pr"])
         self.assertEqual(self.git.chamadas, [])
         self.assertEqual(self.gh.chamadas, [])
-        manifesto = json.loads(
-            (self.raiz / "sources/manifest.json").read_text(encoding="utf-8")
+        registrados = json.loads(
+            (self.raiz / "fontes/manifest.json").read_text(encoding="utf-8")
         )
-        self.assertEqual(len(manifesto["fontes"]), 1)
+        self.assertEqual(len(registrados["fontes"]), 1)
 
 
 class LintTest(PublicacaoBase):
@@ -289,13 +293,13 @@ class PaginaTocadaTest(PublicacaoBase):
 
 class CorpoPrTest(unittest.TestCase):
     def test_corpo_remove_nomes_e_traz_checklist(self):
-        corpo = ingerir.montar_corpo_pr(
+        corpo = publicacao.montar_corpo_pr(
             source_id="ATA-2030-04-10-ABCDEF",
             titulo="Ata da Rosa",
             tipo="ata",
             autoridade="ca-deliberativa",
             data="2030-04-10",
-            arquivo="sources/atas/ATA-2030-04-10-ABCDEF.md",
+            arquivo="fontes/atas/ATA-2030-04-10-ABCDEF.md",
             hash_="a" * 64,
             submetido_em="2026-11-08T12:00:00Z",
             nomes_removidos=2,
@@ -314,13 +318,13 @@ class CorpoPrTest(unittest.TestCase):
         self.assertIn("Substituições exatas: 2", corpo)
         self.assertIn("2026-12-08", corpo)
         self.assertIn("0 erros", corpo)
-        for item in ingerir.CHECKLIST_GESTAO:
+        for item in publicacao.CHECKLIST_GESTAO:
             self.assertIn(item, corpo)
 
     def test_corpo_nao_contem_uuid_texto_bruto_nem_nomes(self):
         bruto = "Frase unica do texto bruto que nao pode vazar."
         uuid = "123e4567-e89b-12d3-a456-426614174000"
-        corpo = ingerir.montar_corpo_pr(
+        corpo = publicacao.montar_corpo_pr(
             source_id="ATA-2030-04-10-ABCDEF",
             titulo="Ata da Rosa",
             tipo="ata",
@@ -335,23 +339,23 @@ class CorpoPrTest(unittest.TestCase):
 
 class DuplicataProximaTest(PublicacaoBase):
     def test_mesmo_tipo_data_titulo_recebe_label_e_checklist(self):
-        manifesto = json.loads(
-            (self.raiz / "sources/manifest.json").read_text(encoding="utf-8")
+        registrados = json.loads(
+            (self.raiz / "fontes/manifest.json").read_text(encoding="utf-8")
         )
-        arquivo = self.raiz / "sources/atas/ATA-2030-04-10-AAAAAA.md"
+        arquivo = self.raiz / "fontes/atas/ATA-2030-04-10-AAAAAA.md"
         arquivo.write_text("# Ata\n", encoding="utf-8")
-        manifesto["fontes"].append({
+        registrados["fontes"].append({
             "id": "ATA-2030-04-10-AAAAAA",
             "titulo": fonte()["titulo"],
             "tipo": "ata",
             "autoridade": "ca-deliberativa",
             "data": fonte()["data"],
-            "arquivo": "sources/atas/ATA-2030-04-10-AAAAAA.md",
+            "arquivo": "fontes/atas/ATA-2030-04-10-AAAAAA.md",
             "uso": "wiki",
             "hash": "b" * 64,
         })
-        (self.raiz / "sources/manifest.json").write_text(
-            json.dumps(manifesto), encoding="utf-8"
+        (self.raiz / "fontes/manifest.json").write_text(
+            json.dumps(registrados), encoding="utf-8"
         )
 
         resultado = self.publicar()
@@ -362,23 +366,23 @@ class DuplicataProximaTest(PublicacaoBase):
         self.assertIn("possivel-duplicata", self.gh.chamadas[0])
 
     def test_texto_igual_nao_marca_duplicata_proxima(self):
-        manifesto = json.loads(
-            (self.raiz / "sources/manifest.json").read_text(encoding="utf-8")
+        registrados = json.loads(
+            (self.raiz / "fontes/manifest.json").read_text(encoding="utf-8")
         )
-        arquivo = self.raiz / "sources/atas/ATA-2030-04-10-BBBBBB.md"
+        arquivo = self.raiz / "fontes/atas/ATA-2030-04-10-BBBBBB.md"
         arquivo.write_text("# Ata\n", encoding="utf-8")
-        manifesto["fontes"].append({
+        registrados["fontes"].append({
             "id": "ATA-2030-04-10-BBBBBB",
             "titulo": fonte()["titulo"],
             "tipo": "ata",
             "autoridade": "ca-deliberativa",
             "data": fonte()["data"],
-            "arquivo": "sources/atas/ATA-2030-04-10-BBBBBB.md",
+            "arquivo": "fontes/atas/ATA-2030-04-10-BBBBBB.md",
             "uso": "wiki",
-            "hash": ingerir.hash_conteudo(fonte()["texto"]),
+            "hash": manifesto.hash_conteudo(fonte()["texto"]),
         })
-        (self.raiz / "sources/manifest.json").write_text(
-            json.dumps(manifesto), encoding="utf-8"
+        (self.raiz / "fontes/manifest.json").write_text(
+            json.dumps(registrados), encoding="utf-8"
         )
         resultado = self.publicar()
         self.assertNotIn("possivel-duplicata", resultado["pr"]["labels"])
@@ -386,7 +390,7 @@ class DuplicataProximaTest(PublicacaoBase):
 
 class AbrirPrTest(PublicacaoBase):
     def test_branch_commit_e_titulo_sem_nomes(self):
-        resultado = ingerir.publicar(
+        resultado = publicacao.publicar(
             fonte(titulo="Ata da Rosa"),
             self.raiz,
             modelo_adiciona,
@@ -409,7 +413,7 @@ class AbrirPrTest(PublicacaoBase):
     def test_falha_de_push_vira_falhou_infra_e_nao_abre_pr(self):
         def git(argumentos, raiz):
             if argumentos[:1] == ["push"]:
-                raise ingerir.ErroPublicacao("push falhou")
+                raise erros.ErroPublicacao("push falhou")
             return ""
 
         resultado = self.publicar(git=git)
@@ -417,7 +421,7 @@ class AbrirPrTest(PublicacaoBase):
         self.assertEqual(resultado["motivo"], "infra")
         self.assertEqual(self.gh.chamadas, [])
         self.assertEqual(
-            list((self.raiz / "sources/atas").glob("ATA-2030-04-10-*")), []
+            list((self.raiz / "fontes/atas").glob("ATA-2030-04-10-*")), []
         )
 
     def test_push_do_branch_acontece_antes_do_gh_pr_create(self):
@@ -440,24 +444,24 @@ class AbrirPrTest(PublicacaoBase):
 
 class FalhaDePrLimpaRepositorioTest(PublicacaoBase):
     def test_falha_ao_criar_pr_restaura_wiki_manifesto_e_derivado(self):
-        manifesto_antes = (self.raiz / "sources/manifest.json").read_text(encoding="utf-8")
+        manifesto_antes = (self.raiz / "fontes/manifest.json").read_text(encoding="utf-8")
         pagina = self.raiz / "wiki/processos/exemplo.md"
         pagina_antes = pagina.read_text(encoding="utf-8")
 
         def gh_falha(argumentos, raiz):
-            raise ingerir.ErroPublicacao("gh pr create falhou")
+            raise erros.ErroPublicacao("gh pr create falhou")
 
         resultado = self.publicar(gh=gh_falha)
 
         self.assertEqual(resultado["status"], "falhou")
         self.assertEqual(resultado["motivo"], "infra")
         self.assertEqual(
-            (self.raiz / "sources/manifest.json").read_text(encoding="utf-8"),
+            (self.raiz / "fontes/manifest.json").read_text(encoding="utf-8"),
             manifesto_antes,
         )
         self.assertEqual(pagina.read_text(encoding="utf-8"), pagina_antes)
         self.assertEqual(
-            list((self.raiz / "sources/atas").glob("ATA-2030-04-10-*")), []
+            list((self.raiz / "fontes/atas").glob("ATA-2030-04-10-*")), []
         )
 
 

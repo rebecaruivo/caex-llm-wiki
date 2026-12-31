@@ -5,9 +5,8 @@ import io
 import json
 import tempfile
 import unittest
-from pathlib import Path
 
-from tests.support import criar_repo, fonte
+from tests.support import criar_repo
 from tools import compilar_local
 
 

@@ -25,7 +25,7 @@ Regras de segurança verificadas pela suíte:
 - a API da Vercel nunca recebe a chave de ingestão e o worker nunca recebe o
   `GITHUB_DISPATCH_TOKEN` da Vercel.
 
-O `MODELO_INGEST` é constante em `config_ingestao.py`; nenhum workflow lê
+O `MODELO_INGEST` é constante em `caex/ingestao/config.py`; nenhum workflow lê
 variável de repositório. A escolha com evidência ao vivo está em
 `docs/modelo-ingest.md`.
 

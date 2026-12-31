@@ -3,6 +3,10 @@
     {
       "path": "/api/ingest/manutencao",
       "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/zelador/ciclo",
+      "schedule": "0 9 * * *"
     }
   ]
 }

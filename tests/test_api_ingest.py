@@ -5,14 +5,15 @@ import unittest
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
-from uuid import UUID, uuid4
+from uuid import uuid4
 
-import app
-import config_ingestao
-import db
-import ingerir
-
-
+from caex.ingestao import config as config_ingestao
+from caex.banco import db
+from caex.ingestao import manifesto
+from fastapi import HTTPException
+from caex.ingestao.site import envio as envio_site
+from caex.api.rotas import envio as rotas_envio
+from tests.support import trocar_banco
 class FakeRequest:
     def __init__(self, ip="203.0.113.7", xff=None):
         self.headers = {"x-forwarded-for": xff} if xff else {}
@@ -169,7 +170,7 @@ def dados_envio(**mudancas):
 class BaseEnvio(unittest.TestCase):
     def setUp(self):
         self.fake = FakeDB()
-        self.db_patch = patch.object(app, "db", self.fake)
+        self.db_patch = trocar_banco(self.fake)
         self.db_patch.start()
         self.addCleanup(self.db_patch.stop)
 
@@ -188,28 +189,28 @@ class BaseEnvio(unittest.TestCase):
             patch.object(config_ingestao, "INGEST_MAX_DIA", 20),
             patch.object(config_ingestao, "INGEST_MAX_POR_IP", 3),
             patch.object(config_ingestao, "STATUS_RATE_LIMIT_POR_MINUTO", 60),
-            patch.object(app, "verificar_turnstile", lambda token, ip: token == "token-ok"),
-            patch.object(app, "disparar_worker", lambda job_id: self.fake.dispatch_chamado.append(job_id) or True),
-            patch.object(app, "_agora", lambda: datetime(2026, 11, 8, 12, 0, tzinfo=timezone.utc)),
-            patch.object(app, "_duplicata_manifesto", lambda hash_: None),
+            patch.object(envio_site, "verificar_turnstile", lambda token, ip: token == "token-ok"),
+            patch.object(envio_site, "disparar_worker", lambda job_id: self.fake.dispatch_chamado.append(job_id) or True),
+            patch.object(envio_site, "agora", lambda: datetime(2026, 11, 8, 12, 0, tzinfo=timezone.utc)),
+            patch.object(envio_site, "duplicata_no_manifesto", lambda hash_: None),
         ]
         for p in self.patches:
             p.start()
             self.addCleanup(p.stop)
 
     def enviar(self, dados=None, request=None):
-        return app.enviar(request or FakeRequest(), dados if dados is not None else dados_envio())
+        return rotas_envio.enviar(request or FakeRequest(), dados if dados is not None else dados_envio())
 
 
 class TestVerificadorTurnstile(unittest.TestCase):
     def test_sem_token_ou_segredo_falha_sem_rede(self):
-        self.assertFalse(app.verificar_turnstile("", "203.0.113.7", secret="segredo"))
-        self.assertFalse(app.verificar_turnstile("token", "203.0.113.7", secret=""))
+        self.assertFalse(envio_site.verificar_turnstile("", "203.0.113.7", secret="segredo"))
+        self.assertFalse(envio_site.verificar_turnstile("token", "203.0.113.7", secret=""))
 
 
 class TestConfig(BaseEnvio):
     def test_config_devolve_rotulos_portugueses(self):
-        resposta = app.config_enviar()
+        resposta = rotas_envio.configuracao()
         self.assertTrue(resposta["aberto"])
         self.assertEqual(resposta["max_bytes"], 51200)
         self.assertEqual(
@@ -222,22 +223,22 @@ class TestConfig(BaseEnvio):
         )
 
     def test_config_devolve_site_key_quando_aberto(self):
-        self.assertEqual(app.config_enviar()["turnstile_site_key"], "site-key")
+        self.assertEqual(rotas_envio.configuracao()["turnstile_site_key"], "site-key")
 
     def test_config_fechado_quando_switch_desligado(self):
         with patch.object(config_ingestao, "INGEST_ABERTO", False):
-            self.assertFalse(app.config_enviar()["aberto"])
+            self.assertFalse(rotas_envio.configuracao()["aberto"])
 
     def test_config_fechado_sem_uma_das_chaves_do_turnstile(self):
         for chave in ("TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"):
             with self.subTest(chave=chave):
                 with patch.dict(os.environ, {chave: ""}):
-                    self.assertFalse(app.config_enviar()["aberto"])
+                    self.assertFalse(rotas_envio.configuracao()["aberto"])
 
 
 class TestEnvioValidacao(BaseEnvio):
     def assert_http(self, codigo, funcao, *args, **kwargs):
-        with self.assertRaises(app.HTTPException) as erro:
+        with self.assertRaises(HTTPException) as erro:
             funcao(*args, **kwargs)
         self.assertEqual(erro.exception.status_code, codigo)
         return erro.exception.detail
@@ -245,7 +246,7 @@ class TestEnvioValidacao(BaseEnvio):
     def test_fechado_antes_de_qualquer_validacao(self):
         with patch.object(config_ingestao, "INGEST_ABERTO", False):
             detalhe = self.assert_http(503, self.enviar, {"tipo": "invalido"})
-        self.assertEqual(detalhe, app.MSG_ENVIO_FECHADO)
+        self.assertEqual(detalhe, envio_site.MSG_ENVIO_FECHADO)
         self.assertEqual(self.fake.limites, {})
 
     def test_chaves_ausentes_fecham_mesmo_com_switch_ligado(self):
@@ -253,7 +254,7 @@ class TestEnvioValidacao(BaseEnvio):
             with self.subTest(chave=chave):
                 with patch.dict(os.environ, {chave: ""}):
                     detalhe = self.assert_http(503, self.enviar)
-                self.assertEqual(detalhe, app.MSG_ENVIO_FECHADO)
+                self.assertEqual(detalhe, envio_site.MSG_ENVIO_FECHADO)
 
     def test_tamanho_antes_do_tipo(self):
         detalhe = self.assert_http(
@@ -279,14 +280,14 @@ class TestEnvioValidacao(BaseEnvio):
         detalhe = self.assert_http(
             403, self.enviar, dados_envio(turnstile_token="token-ruim")
         )
-        self.assertEqual(detalhe, app.MSG_TURNSTILE)
+        self.assertEqual(detalhe, envio_site.MSG_TURNSTILE)
         self.assertEqual(sum(self.fake.limites.values()), 1)
 
     def test_pii_depois_de_consumir_ip(self):
         detalhe = self.assert_http(
             422, self.enviar, dados_envio(texto="Contato: pessoa@gmail.com")
         )
-        self.assertEqual(detalhe, app.MSG_PII)
+        self.assertEqual(detalhe, envio_site.MSG_PII)
         self.assertEqual(sum(self.fake.limites.values()), 1)
 
     def test_pii_cpf_ra_telefone_e_email(self):
@@ -299,7 +300,7 @@ class TestEnvioValidacao(BaseEnvio):
         for caso in casos:
             with self.subTest(caso=caso):
                 self.fake = FakeDB()
-                with patch.object(app, "db", self.fake):
+                with trocar_banco(self.fake):
                     self.assert_http(422, self.enviar, dados_envio(texto=caso))
 
     def test_email_institucional_nao_e_pii(self):
@@ -311,7 +312,7 @@ class TestEnvioValidacao(BaseEnvio):
         self.fake.jobs.append({
             "id": str(uuid4()),
             "source_id": "ATA-2030-04-10-AAAAAA",
-            "hash_conteudo": ingerir.hash_conteudo(texto),
+            "hash_conteudo": manifesto.hash_conteudo(texto),
             "status": "publicado",
             "criado_em": "2026-11-08T11:00:00Z",
         })
@@ -356,14 +357,14 @@ class TestEnvioSucesso(BaseEnvio):
 
     def test_source_id_colidente_cresce_sufixo(self):
         texto = texto_padrao()
-        primeiro = ingerir.gerar_source_id("ata", "2030-04-10", set(), texto, sufixo_sempre=True)
-        segundo = ingerir.gerar_source_id("ata", "2030-04-10", {primeiro}, texto, sufixo_sempre=True)
+        primeiro = manifesto.gerar_source_id("ata", "2030-04-10", set(), texto, sufixo_sempre=True)
+        segundo = manifesto.gerar_source_id("ata", "2030-04-10", {primeiro}, texto, sufixo_sempre=True)
         self.fake.jobs.extend([
             {"id": str(uuid4()), "source_id": primeiro, "hash_conteudo": "a" * 64, "status": "falhou", "criado_em": "2026-11-01T00:00:00Z"},
             {"id": str(uuid4()), "source_id": segundo, "hash_conteudo": "b" * 64, "status": "falhou", "criado_em": "2026-11-01T00:00:01Z"},
         ])
         resposta = self.enviar()
-        terceiro = ingerir.gerar_source_id("ata", "2030-04-10", {primeiro, segundo}, texto, sufixo_sempre=True)
+        terceiro = manifesto.gerar_source_id("ata", "2030-04-10", {primeiro, segundo}, texto, sufixo_sempre=True)
         self.assertEqual(resposta["source_id"], terceiro)
         self.assertEqual(len(terceiro.rsplit("-", 1)[-1]), 10)
 
@@ -372,13 +373,13 @@ class TestEnvioSucesso(BaseEnvio):
         existente = {
             "id": str(uuid4()),
             "source_id": "ATA-2030-04-10-BBBBBB",
-            "hash_conteudo": ingerir.hash_conteudo(texto),
+            "hash_conteudo": manifesto.hash_conteudo(texto),
             "status": "na_fila",
             "criado_em": "2026-11-08T11:00:00Z",
         }
         self.fake.jobs.append(existente)
         self.fake.esconder_duplicata = True
-        with self.assertRaises(app.HTTPException) as erro:
+        with self.assertRaises(HTTPException) as erro:
             self.enviar(dados_envio(texto=texto))
         self.assertEqual(erro.exception.status_code, 409)
         self.assertIn("ATA-2030-04-10-BBBBBB", erro.exception.detail)
@@ -389,7 +390,7 @@ class TestEnvioSucesso(BaseEnvio):
             raise db.ErroBanco("indisponível")
 
         with patch.object(self.fake, "criar_job_ingest", falhar):
-            with self.assertRaises(app.HTTPException) as erro:
+            with self.assertRaises(HTTPException) as erro:
                 self.enviar()
         self.assertEqual(erro.exception.status_code, 503)
         self.assertEqual(self.fake.jobs, [])
@@ -401,7 +402,7 @@ class TestDuplicatas(BaseEnvio):
         self.fake.jobs.append({
             "id": str(uuid4()),
             "source_id": f"ATA-2030-04-10-{status[:3].upper()}123",
-            "hash_conteudo": ingerir.hash_conteudo(texto_padrao()),
+            "hash_conteudo": manifesto.hash_conteudo(texto_padrao()),
             "status": status,
             "criado_em": "2026-11-08T11:00:00Z",
         })
@@ -410,9 +411,9 @@ class TestDuplicatas(BaseEnvio):
         for status in config_ingestao.STATUS_BLOQUEANTES:
             with self.subTest(status=status):
                 self.fake = FakeDB()
-                with patch.object(app, "db", self.fake):
+                with trocar_banco(self.fake):
                     self._job(status)
-                    with self.assertRaises(app.HTTPException) as erro:
+                    with self.assertRaises(HTTPException) as erro:
                         self.enviar()
                 self.assertEqual(erro.exception.status_code, 409)
 
@@ -420,7 +421,7 @@ class TestDuplicatas(BaseEnvio):
         for status in config_ingestao.STATUS_REENVIAVEL:
             with self.subTest(status=status):
                 self.fake = FakeDB()
-                with patch.object(app, "db", self.fake):
+                with trocar_banco(self.fake):
                     self._job(status)
                     resposta = self.enviar()
                 self.assertEqual(resposta["source_id"][:3], "ATA")
@@ -428,18 +429,18 @@ class TestDuplicatas(BaseEnvio):
 
     def test_hash_terminal_bloqueante(self):
         self.fake.hashes.append({
-            "hash_conteudo": ingerir.hash_conteudo(texto_padrao()),
+            "hash_conteudo": manifesto.hash_conteudo(texto_padrao()),
             "source_id": "ATA-2030-04-10-CCCCCC",
             "resultado": "publicado",
         })
-        with self.assertRaises(app.HTTPException) as erro:
+        with self.assertRaises(HTTPException) as erro:
             self.enviar()
         self.assertEqual(erro.exception.status_code, 409)
         self.assertIn("CCCCCC", erro.exception.detail)
 
     def test_hash_terminal_reenviavel_nao_bloqueia(self):
         self.fake.hashes.append({
-            "hash_conteudo": ingerir.hash_conteudo(texto_padrao()),
+            "hash_conteudo": manifesto.hash_conteudo(texto_padrao()),
             "source_id": "ATA-2030-04-10-DDDDDD",
             "resultado": "falhou",
         })
@@ -467,7 +468,7 @@ class TestAndamento(BaseEnvio):
 
     def test_payload_publico_na_fila(self):
         job = self._job()
-        resposta = app.andamento(job["id"], FakeRequest())
+        resposta = rotas_envio.consultar_andamento(job["id"], FakeRequest())
         self.assertEqual(
             set(resposta),
             {
@@ -482,14 +483,14 @@ class TestAndamento(BaseEnvio):
 
     def test_posicao_so_existe_na_fila(self):
         job = self._job(status="processando", etapa="compilando")
-        resposta = app.andamento(job["id"], FakeRequest())
+        resposta = rotas_envio.consultar_andamento(job["id"], FakeRequest())
         self.assertIsNone(resposta["posicao_fila"])
         self.assertEqual(resposta["mensagem"], "Processando: compilando a proposta.")
 
     def test_mensagem_de_falha_por_pii(self):
         job = self._job(status="falhou", motivo="pii")
         self.assertEqual(
-            app.andamento(job["id"], FakeRequest())["mensagem"],
+            rotas_envio.consultar_andamento(job["id"], FakeRequest())["mensagem"],
             "Remova nomes de pessoas e reenvie.",
         )
 
@@ -506,28 +507,28 @@ class TestAndamento(BaseEnvio):
         for status, mensagem in esperado.items():
             with self.subTest(status=status):
                 self.fake = FakeDB()
-                with patch.object(app, "db", self.fake):
+                with trocar_banco(self.fake):
                     job = self._job(status=status)
-                    self.assertEqual(app.andamento(job["id"], FakeRequest())["mensagem"], mensagem)
+                    self.assertEqual(rotas_envio.consultar_andamento(job["id"], FakeRequest())["mensagem"], mensagem)
 
     def test_uuid_invalido_nao_consulta(self):
-        with self.assertRaises(app.HTTPException) as erro:
-            app.andamento("nao-e-uuid", FakeRequest())
+        with self.assertRaises(HTTPException) as erro:
+            rotas_envio.consultar_andamento("nao-e-uuid", FakeRequest())
         self.assertEqual(erro.exception.status_code, 404)
         self.assertEqual(self.fake.buscas, 0)
 
     def test_job_inexistente_da_404(self):
-        with self.assertRaises(app.HTTPException) as erro:
-            app.andamento(str(uuid4()), FakeRequest())
+        with self.assertRaises(HTTPException) as erro:
+            rotas_envio.consultar_andamento(str(uuid4()), FakeRequest())
         self.assertEqual(erro.exception.status_code, 404)
-        self.assertEqual(erro.exception.detail, app.MSG_NAO_DISPONIVEL)
+        self.assertEqual(erro.exception.detail, envio_site.MSG_NAO_DISPONIVEL)
 
     def test_limite_de_status(self):
         job = self._job()
         with patch.object(config_ingestao, "STATUS_RATE_LIMIT_POR_MINUTO", 1):
-            app.andamento(job["id"], FakeRequest())
-            with self.assertRaises(app.HTTPException) as erro:
-                app.andamento(job["id"], FakeRequest())
+            rotas_envio.consultar_andamento(job["id"], FakeRequest())
+            with self.assertRaises(HTTPException) as erro:
+                rotas_envio.consultar_andamento(job["id"], FakeRequest())
         self.assertEqual(erro.exception.status_code, 429)
 
 
@@ -546,7 +547,7 @@ class TestFila(BaseEnvio):
             raise RuntimeError("segredo-nao-pode-vazar")
 
         for _ in range(config_ingestao.MAX_FALHAS_DISPATCH):
-            resultado = app.talvez_avancar_fila(disparar=falhar)
+            resultado = envio_site.talvez_avancar_fila(disparar=falhar)
             self.assertNotIn("segredo-nao-pode-vazar", repr(resultado))
             self.assertEqual(self.fake.jobs[0]["status"], "na_fila" if len(self.fake.eventos) < config_ingestao.MAX_FALHAS_DISPATCH else "falhou")
 
@@ -572,7 +573,7 @@ class TestFila(BaseEnvio):
             raise RuntimeError("sem rede")
 
         for _ in range(config_ingestao.MAX_FALHAS_DISPATCH):
-            app.talvez_avancar_fila(disparar=falhar, notificar=payloads.append)
+            envio_site.talvez_avancar_fila(disparar=falhar, notificar=payloads.append)
 
         self.assertEqual(job["status"], "falhou")
         self.assertEqual(job["motivo"], "dispatch")
@@ -591,12 +592,12 @@ class TestFila(BaseEnvio):
             "criado_em": "2026-11-08T11:00:00Z",
         }
         self.fake.jobs.append(job)
-        resultado = app.talvez_avancar_fila(disparar=lambda _id: True)
+        resultado = envio_site.talvez_avancar_fila(disparar=lambda _id: True)
         self.assertTrue(resultado["disparado"])
         self.assertEqual(self.fake.eventos[-1]["evento"], "dispatch")
 
     def test_fila_vazia(self):
-        self.assertEqual(app.talvez_avancar_fila(), {"disparado": False, "motivo": "fila_vazia"})
+        self.assertEqual(envio_site.talvez_avancar_fila(), {"disparado": False, "motivo": "fila_vazia"})
 
 
 class FonteSubmetidaTest(unittest.TestCase):
